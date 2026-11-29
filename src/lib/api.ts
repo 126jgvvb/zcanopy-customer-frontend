@@ -667,6 +667,25 @@ customer: {
     getProfile: (token: string) =>
       apiFetch<any>("/web/customer/profile", { token }),
 
+    /** Turn the signed-in customer into a broker (GitHub backend commit b0915eb). */
+    brokerUpgrade: (
+      token: string,
+      body: {
+        fullName: string;
+        email: string;
+        phoneNumber: string;
+        brokerBrandName?: string;
+      },
+    ) =>
+      apiFetch<{
+        success: boolean;
+        message?: string;
+        alreadyUpgraded?: boolean;
+        brokerCode?: string;
+        broker?: { brokerCode?: string; isVerified?: boolean; subscriptionTier?: string };
+        accessToken?: string;
+      }>("/web/customer/broker-upgrade", { method: "POST", token, body }),
+
     getWallet: (token: string) =>
       apiFetch<{ balance?: number; currency?: string; walletId?: string }>("/web/customer/wallet", { token }),
 

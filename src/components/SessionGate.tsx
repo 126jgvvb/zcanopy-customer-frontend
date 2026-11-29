@@ -15,6 +15,7 @@ const CUSTOMER_PATHS = new Set([
   '/customer/favorites',
   '/customer/bookings',
   '/customer/find-booking',
+  '/customer/upgrade',
   '/properties/favorites',
   '/bookings/retrieve',
   '/bookings/find',

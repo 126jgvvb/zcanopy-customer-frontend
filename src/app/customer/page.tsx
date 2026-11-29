@@ -5,7 +5,7 @@
   import Link from 'next/link';
   import { useSearchParams, useRouter } from 'next/navigation';
   import { webApi, authErrorMessage, clearSession } from '@/lib/api';
-  import { Heart, CalendarCheck, Search, Receipt, MessageCircle, Bell, User, LayoutDashboard, Eye, EyeOff, Menu, X, LifeBuoy } from 'lucide-react';
+  import { Heart, CalendarCheck, Search, Receipt, MessageCircle, Bell, User, LayoutDashboard, Eye, EyeOff, Menu, X, LifeBuoy, Briefcase } from 'lucide-react';
   import CustomerTransactionsContent from './transactions/page';
   import CustomerMessagesContent from './messages/page';
   import CustomerNotificationsContent from './notifications/page';
@@ -13,12 +13,13 @@
   import CustomerFavoritesContent from './favorites/page';
   import CustomerBookingsContent from './bookings/page';
   import FindBookingContent from './find-booking/page';
+  import CustomerBrokerUpgradeContent from './upgrade/broker-upgrade-form';
 import CustomerHelpSupport from '@/components/CustomerHelpSupport';
   import { safeRedirectPath, withRedirect } from '@/lib/authRedirect';
 
-type ActiveView = 'dashboard' | 'favorites' | 'bookings' | 'find-booking' | 'transactions' | 'messages' | 'notifications' | 'profile' | 'help';
+type ActiveView = 'dashboard' | 'favorites' | 'bookings' | 'find-booking' | 'transactions' | 'messages' | 'notifications' | 'profile' | 'help' | 'upgrade';
 
-const VALID_VIEWS: ActiveView[] = ['dashboard', 'favorites', 'bookings', 'find-booking', 'transactions', 'messages', 'notifications', 'profile', 'help'];
+const VALID_VIEWS: ActiveView[] = ['dashboard', 'favorites', 'bookings', 'find-booking', 'transactions', 'messages', 'notifications', 'profile', 'help', 'upgrade'];
 
 async function fetchSummary(key: [string, string]) {
   const t = key[1];
@@ -279,6 +280,7 @@ export default function CustomerPage() {
     { name: 'Messages', icon: MessageCircle, view: 'messages' },
     { name: 'Notifications', icon: Bell, view: 'notifications', badge: notificationCount },
     { name: 'Help & Support', icon: LifeBuoy, view: 'help' },
+    { name: 'Become a Broker', icon: Briefcase, view: 'upgrade' },
     { name: 'My Profile', icon: User, view: 'profile' },
   ];
 
@@ -317,6 +319,8 @@ export default function CustomerPage() {
         return <CustomerBookingsContent token={token} />;
       case 'find-booking':
         return <FindBookingContent />;
+      case 'upgrade':
+        return <CustomerBrokerUpgradeContent token={token} />;
       default:
         {
           return (
