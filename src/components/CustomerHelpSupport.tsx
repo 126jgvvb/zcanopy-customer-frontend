@@ -30,7 +30,7 @@ export const HELP_ARTICLES: { id: string; title: string; body: string }[] = [
   {
     id: 'payment',
     title: 'Payments and refunds',
-    body: 'The booking charge is taken from your mobile money account or card. A refund goes back to the number you paid from. If a booking expires without being approved, the held funds are reversed to you automatically. If the receiver commits fraud or the property is not as shown and you are not satisfied, report it at the viewing — once confirmed, the system returns your booking fee automatically.',
+    body: 'The booking charge is taken from your mobile money account or card. A default countdown starts as soon as you pay. If you do not approve the release before it ends, the system automatically reverses the full amount to the mobile money number you paid from — no need to contact ZCanopy. Do not approve if the receiver commits fraud or the property is not as shown.',
   },
   {
     id: 'account',

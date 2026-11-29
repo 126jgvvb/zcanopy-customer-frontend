@@ -17,7 +17,7 @@ const PAYMENT_NODES = [
     id: "escrow",
     Icon: Lock,
     t: "Escrow hold",
-    d: "Funds are secured and reconciled automatically against the transaction.",
+    d: "Funds are held securely while a default countdown runs; if you do not approve the release, the system returns the fee to your mobile money automatically.",
   },
   {
     id: "commission",

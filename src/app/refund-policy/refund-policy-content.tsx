@@ -16,52 +16,53 @@ const SECTIONS: Section[] = [
     id: "overview",
     title: "1. Overview",
     body: [
-      "ZCanopy is committed to protecting clients who book or reserve a property through the Platform. This Refund Policy explains the limited circumstances in which funds paid through ZCanopy may be refunded.",
-      "By making a payment on the Platform, you acknowledge and agree to the terms set out on this page.",
+      "ZCanopy is committed to protecting clients who pay a booking fee (inspection fee) through the Platform. Every booking fee payment starts a default countdown timer. When that timer reaches zero, the system automatically reverses the amount to the mobile money number you paid from.",
+      "You do not need to contact ZCanopy, call the broker, or ask for permission to get this automatic reversal. The timer runs by default on every booking.",
     ],
   },
   {
     id: "eligibility",
     title: "2. When You Qualify for a Refund",
     body: [
-      "Your booking fee (inspection fee) can be returned when you reach the property you booked — that is, you go to the property on the ground — and one of the following applies:",
+      "The default countdown is your protection. It starts as soon as your booking fee payment is confirmed and runs without any action from you. Do not approve or release the funds if any of the following applies:",
       "Price mismatch: the actual price of the property on the ground is different from the price that was shown to you on the Platform at the time you made your payment.",
       "Property already taken: you find that the property has already been taken (for example, it has already been booked, sold, rented out, or otherwise committed to another person), and it is therefore not available to you despite your payment.",
       "Fraud by the receiver: the broker, landlord, or person receiving the booking fee misrepresents the listing, asks you to pay outside ZCanopy, or otherwise acts fraudulently.",
-      "Property not as shown: the property is materially different from the listing, unsafe, unavailable for inspection, or you are not satisfied with it when you arrive. Report this at the viewing so ZCanopy can verify it.",
+      "Property not as shown: the property is materially different from the listing, unsafe, unavailable for inspection, or you are not satisfied with it when you arrive. Simply leave the timer running — the system returns your fee automatically.",
     ],
   },
   {
     id: "not-eligible",
     title: "3. When Refunds Do Not Apply",
     body: [
-      "Outside of the situations described in Section 2, refunds are not offered. In particular, no refund will be issued if you did not reach the property on the ground, or if you simply change your mind after the property was shown as described and is still available to you.",
-      "Choosing not to visit, no longer needing the property, or failing to report a problem at the viewing does not by itself qualify you for a refund.",
+      "The automatic reversal applies to money still held by the system when the countdown ends. If you approve and release the funds to the broker before the countdown expires, the money is no longer held and cannot be reversed automatically.",
+      "Choosing not to visit, no longer needing the property, or being unhappy with the property does not stop the timer — as long as you do not approve the release, the fee still returns to your mobile money number when the timer ends.",
+      "Payments made outside ZCanopy are not protected by this automatic reversal.",
     ],
   },
   {
     id: "how-to-request",
-    title: "4. How to Request a Refund",
+    title: "4. How the Automatic Refund Happens",
     body: [
-      "To request a refund, contact ZCanopy support as soon as possible after reaching the property, and in any case within the period stated by our support team.",
-      "Include your full name, the property booked, your payment reference or transaction details, the date you visited the property, and say whether the issue was fraud by the receiver or that the property was not as shown and you were not satisfied with it.",
-      "Where available, attach supporting evidence — such as a photo or short video of the property, the price displayed on the ground, confirmation that the property is already taken, or messages showing a request to pay outside ZCanopy.",
+      "No request is needed. The timer starts when your payment is confirmed. You can see it under My Bookings and, where allowed, change the countdown length before it ends.",
+      "When the countdown reaches zero, the system sends the held amount back to the mobile money number used to pay and marks the booking as returned. The receiver does not need to approve the refund.",
+      "You only need to contact ZCanopy if the timer has ended and the money has not come back, or if you want to report a separate issue such as fraud. The refund itself does not require contacting us.",
     ],
   },
   {
     id: "processing",
     title: "5. How Refunds Are Processed",
     body: [
-      "Once your report is received, ZCanopy verifies the information and may contact you or the broker. When fraud by the receiver is confirmed, or the property is confirmed not to be as shown and you are not satisfied with it, the system automatically returns your booking fee without waiting for the receiver to approve the release.",
-      "Returned funds go back through the same payment channel you used where possible, such as the mobile money number or account used to pay. Processing times may vary depending on the payment provider.",
-      "ZCanopy reserves the right to decline any request that does not meet the conditions in Section 2 or that is found to be fraudulent, inaccurate, or incomplete.",
+      "At the end of the countdown, the system automatically initiates a reversal through the payment provider. Fraud by the receiver or a property that is not as shown does not delay that reversal; reporting it helps ZCanopy take action against the account, but you do not have to wait for the report to be resolved to get your money back.",
+      "Returned funds go back to the mobile money number or account used to pay where possible. Processing times may vary depending on the payment provider.",
+      "ZCanopy may decline a manual request outside the automatic timer where the booking was already approved and released, the payment was made outside the Platform, or the request is fraudulent, inaccurate, or incomplete.",
     ],
   },
   {
     id: "contact",
     title: "6. Contact Us",
     body: [
-      `For questions about this Refund Policy or to submit a refund request, contact us at ${SUPPORT_EMAIL} or +256741882818, Kampala, Uganda.`,
+      `For questions about this Refund Policy, or to report that an automatic reversal did not complete, contact us at ${SUPPORT_EMAIL} or +256741882818, Kampala, Uganda.`,
     ],
   },
 ];
@@ -97,10 +98,10 @@ export default function RefundPolicyPage() {
           style={{ border: `1px solid ${COLORS.accentGold}`, backgroundColor: `${COLORS.accentGold}1A` }}
         >
           <p className="text-sm text-gray-700">
-            In short: your booking fee can be returned when you reach the property and the price
-            differs, the property is already taken, the receiver commits fraud, or the property is not
-            as shown and you are not satisfied. Confirmed cases are returned automatically by the
-            system to the payment method you used.
+            In short: every booking fee you pay through ZCanopy starts a default countdown. If you do
+            not approve the release, the system automatically returns the full amount to the mobile
+            money number you paid from — no need to contact ZCanopy. Only approve the release when
+            you have visited the property and you are happy with it.
           </p>
           <Link
             href="/help"

@@ -29,7 +29,7 @@ function BookingRefundNotice({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <p className="mb-1 text-[10px] leading-snug text-gray-500">
-        Fraud by receiver or property not as shown? The system returns your fee automatically.{" "}
+        Default timer returns your fee to your mobile money automatically. No need to contact us.{" "}
         <Link href="/refund-policy" className="font-semibold text-[var(--zcanopy-primary)] hover:underline">
           Details
         </Link>
@@ -39,9 +39,9 @@ function BookingRefundNotice({ compact = false }: { compact?: boolean }) {
 
   return (
     <p className="mt-2 text-xs leading-relaxed text-gray-500">
-      You are protected: if the receiver commits fraud, or the property is not as shown and you are not
-      satisfied with it, the system automatically returns your booking fee once ZCanopy confirms your
-      report.{" "}
+      Your fee is protected by a default countdown timer. If you do not approve the release, the system
+      automatically returns the full amount to the mobile money number you paid from — no need to
+      contact ZCanopy. Do not approve if the receiver commits fraud or the property is not as shown.{" "}
       <Link href="/refund-policy" className="font-semibold text-[var(--zcanopy-primary)] hover:underline">
         Read the Refund Policy
       </Link>

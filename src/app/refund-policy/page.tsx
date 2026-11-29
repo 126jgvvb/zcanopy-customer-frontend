@@ -5,7 +5,7 @@ import { buildMetadata } from "@/lib/seo";
 export const metadata: Metadata = buildMetadata({
   title: "Refund Policy",
   description:
-    "How booking fees are held in escrow and automatically returned when fraud by the receiver is confirmed or the property is not as shown.",
+    "How the default countdown automatically returns every booking fee to the customer's mobile money number without contacting support.",
   path: "/refund-policy",
 });
 

@@ -24,7 +24,7 @@ const FAQS = [
   },
   {
     q: "Can I get my booking fee back if the receiver commits fraud or I am not happy with the property?",
-    a: "Yes. Report fraud by the receiver, or a property that is not as shown and you are not satisfied with it, when you visit. Once ZCanopy confirms the report, the system automatically returns your booking fee to the payment method you used. See our Refund Policy for the full conditions.",
+    a: "You do not need to ask. Every booking fee starts a default countdown; if you do not approve the release, the system automatically returns the full amount to the mobile money number you paid from when the timer ends. Do not approve the payment if the receiver commits fraud or the property is not as shown. See our Refund Policy for details.",
   },
   {
     q: "What happens if fraud is reported?",
