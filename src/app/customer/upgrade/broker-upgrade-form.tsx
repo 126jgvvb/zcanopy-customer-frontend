@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
 import { webApi } from '@/lib/api';
+import { BROKER_HANDOFF_URL, BROKER_LOGIN_URL } from '@/lib/navigation';
 
 interface CustomerBrokerUpgradeContentProps {
   token?: string;
@@ -23,8 +24,10 @@ interface UpgradeResult {
   message?: string;
   alreadyUpgraded?: boolean;
   brokerCode?: string;
-  broker?: { brokerCode?: string; isVerified?: boolean; subscriptionTier?: string };
+  broker?: { brokerCode?: string; isVerified?: boolean; subscriptionTier?: string; customerId?: string };
   accessToken?: string;
+  token?: string;
+  handoffToken?: string;
 }
 
 async function fetchProfile(key: [string, string]) {
@@ -82,6 +85,10 @@ export default function CustomerBrokerUpgradeContent({ token }: CustomerBrokerUp
         if (response.accessToken) {
           localStorage.setItem('zcanopy_broker_token', response.accessToken);
         }
+        if (response.handoffToken) {
+          localStorage.setItem('zcanopy_broker_handoff_token', response.handoffToken);
+        }
+        localStorage.setItem('zcanopy_broker_upgraded', 'true');
       }
       setResult(response);
     } catch (err) {
@@ -106,6 +113,13 @@ export default function CustomerBrokerUpgradeContent({ token }: CustomerBrokerUp
 
   if (result) {
     const code = result.brokerCode || result.broker?.brokerCode || '';
+    const handoffToken = result.handoffToken ||
+      (typeof window !== 'undefined'
+        ? window.localStorage.getItem('zcanopy_broker_handoff_token')
+        : null);
+    const brokerDashboardUrl = handoffToken
+      ? `${BROKER_HANDOFF_URL}#handoff=${encodeURIComponent(handoffToken)}`
+      : BROKER_LOGIN_URL;
     return (
       <div className="min-h-[500px]">
         <h2 className="text-2xl font-bold" style={{ color: 'var(--zcanopy-card-brown)' }}>
@@ -129,13 +143,23 @@ export default function CustomerBrokerUpgradeContent({ token }: CustomerBrokerUp
             Verification is pending. Once ZCanopy has reviewed your account you can list properties and
             receive booking payments. Keep your broker code private — customers use it to find your listings.
           </p>
+          <p className="mt-4 text-xs" style={{ color: 'var(--zcanopy-muted)' }}>
+            Your customer session stays signed in. You can switch back to your customer bookings at any time.
+          </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/login"
+            <a
+              href={brokerDashboardUrl}
               className="rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-md transition-opacity hover:opacity-90"
               style={{ backgroundColor: 'var(--zcanopy-primary)' }}
             >
-              Go to broker sign in
+              Open Broker Dashboard
+            </a>
+            <Link
+              href={BROKER_LOGIN_URL}
+              className="rounded-xl border border-[var(--zcanopy-border)] px-5 py-3 text-sm font-semibold transition-colors hover:bg-[var(--zcanopy-accent-gold)]/10"
+              style={{ color: 'var(--zcanopy-card-brown)' }}
+            >
+              Broker sign in
             </Link>
             <button
               type="button"

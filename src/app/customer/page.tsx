@@ -5,7 +5,7 @@
   import Link from 'next/link';
   import { useSearchParams, useRouter } from 'next/navigation';
   import { webApi, authErrorMessage, clearSession } from '@/lib/api';
-  import { Heart, CalendarCheck, Search, Receipt, MessageCircle, Bell, User, LayoutDashboard, Eye, EyeOff, Menu, X, LifeBuoy, Briefcase } from 'lucide-react';
+  import { Heart, CalendarCheck, Search, Receipt, MessageCircle, Bell, User, LayoutDashboard, Eye, EyeOff, Menu, X, LifeBuoy, Briefcase, ExternalLink } from 'lucide-react';
   import CustomerTransactionsContent from './transactions/page';
   import CustomerMessagesContent from './messages/page';
   import CustomerNotificationsContent from './notifications/page';
@@ -16,10 +16,19 @@
   import CustomerBrokerUpgradeContent from './upgrade/broker-upgrade-form';
 import CustomerHelpSupport from '@/components/CustomerHelpSupport';
   import { safeRedirectPath, withRedirect } from '@/lib/authRedirect';
+  import { BROKER_HANDOFF_URL, BROKER_LOGIN_URL } from '@/lib/navigation';
 
-type ActiveView = 'dashboard' | 'favorites' | 'bookings' | 'find-booking' | 'transactions' | 'messages' | 'notifications' | 'profile' | 'help' | 'upgrade';
+type ActiveView = 'dashboard' | 'favorites' | 'bookings' | 'find-booking' | 'transactions' | 'messages' | 'notifications' | 'profile' | 'help' | 'upgrade' | 'broker-dashboard';
 
-const VALID_VIEWS: ActiveView[] = ['dashboard', 'favorites', 'bookings', 'find-booking', 'transactions', 'messages', 'notifications', 'profile', 'help', 'upgrade'];
+const VALID_VIEWS: ActiveView[] = ['dashboard', 'favorites', 'bookings', 'find-booking', 'transactions', 'messages', 'notifications', 'profile', 'help', 'upgrade', 'broker-dashboard'];
+
+function getBrokerDashboardUrl() {
+  if (typeof window === 'undefined') return BROKER_LOGIN_URL;
+  const handoffToken = window.localStorage.getItem('zcanopy_broker_handoff_token');
+  return handoffToken
+    ? `${BROKER_HANDOFF_URL}#handoff=${encodeURIComponent(handoffToken)}`
+    : BROKER_LOGIN_URL;
+}
 
 async function fetchSummary(key: [string, string]) {
   const t = key[1];
@@ -281,6 +290,7 @@ export default function CustomerPage() {
     { name: 'Notifications', icon: Bell, view: 'notifications', badge: notificationCount },
     { name: 'Help & Support', icon: LifeBuoy, view: 'help' },
     { name: 'Become a Broker', icon: Briefcase, view: 'upgrade' },
+    { name: 'Open Broker Dashboard', icon: ExternalLink, view: 'broker-dashboard' },
     { name: 'My Profile', icon: User, view: 'profile' },
   ];
 
@@ -321,6 +331,49 @@ export default function CustomerPage() {
         return <FindBookingContent />;
       case 'upgrade':
         return <CustomerBrokerUpgradeContent token={token} />;
+      case 'broker-dashboard':
+        return (
+          <div className="min-h-[500px]">
+            <h2 className="text-2xl font-bold" style={{ color: 'var(--zcanopy-card-brown)' }}>
+              Broker Dashboard
+            </h2>
+            <p className="mt-2 text-sm" style={{ color: 'var(--zcanopy-muted)' }}>
+              Manage your listings, bookings, wallet and payouts in the ZCanopy broker console.
+            </p>
+            <div className="mt-6 max-w-2xl rounded-2xl border border-[var(--zcanopy-border)] bg-white p-6 shadow-sm dark:bg-[var(--zcanopy-surface)]">
+              <div className="flex items-start gap-4">
+                <span
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
+                  style={{ backgroundColor: 'var(--zcanopy-accent-gold)' }}
+                >
+                  <ExternalLink className="h-5 w-5" style={{ color: 'var(--zcanopy-card-brown)' }} />
+                </span>
+                <div>
+                  <p className="font-semibold" style={{ color: 'var(--zcanopy-card-brown)' }}>
+                    {typeof window !== 'undefined' && window.localStorage.getItem('zcanopy_broker_upgraded') === 'true'
+                      ? 'Your broker account is ready'
+                      : 'Already a broker?'}
+                  </p>
+                  <p className="mt-1 text-sm" style={{ color: 'var(--zcanopy-muted)' }}>
+                    We will securely sign you in to the broker dashboard. Your customer account stays
+                    signed in here, so you can switch between customer and broker at any time.
+                  </p>
+                </div>
+              </div>
+              <a
+                href={getBrokerDashboardUrl()}
+                className="mt-6 inline-flex rounded-xl px-6 py-3 text-sm font-semibold text-white shadow-md transition-opacity hover:opacity-90"
+                style={{ backgroundColor: 'var(--zcanopy-primary)' }}
+              >
+                Open Broker Dashboard
+              </a>
+              <p className="mt-4 text-xs" style={{ color: 'var(--zcanopy-muted)' }}>
+                If you have not upgraded yet, use “Become a Broker” first. If the secure handoff has
+                expired, you will be taken to the broker sign-in page.
+              </p>
+            </div>
+          </div>
+        );
       default:
         {
           return (

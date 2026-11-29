@@ -682,8 +682,13 @@ customer: {
         message?: string;
         alreadyUpgraded?: boolean;
         brokerCode?: string;
-        broker?: { brokerCode?: string; isVerified?: boolean; subscriptionTier?: string };
+        broker?: { brokerCode?: string; isVerified?: boolean; subscriptionTier?: string; customerId?: string };
         accessToken?: string;
+        refreshToken?: string;
+        /** 7-day session token for the broker dashboard. */
+        token?: string;
+        /** 10-minute token passed to the broker dashboard in a URL hash. */
+        handoffToken?: string;
       }>("/web/customer/broker-upgrade", { method: "POST", token, body }),
 
     getWallet: (token: string) =>
