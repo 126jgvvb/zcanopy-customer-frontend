@@ -23,6 +23,10 @@ const FAQS = [
     a: "You provide a valid government-issued ID during sign-up. Our team reviews it before your account is approved to list properties.",
   },
   {
+    q: "Can I get my booking fee back if the receiver commits fraud or I am not happy with the property?",
+    a: "Yes. Report fraud by the receiver, or a property that is not as shown and you are not satisfied with it, when you visit. Once ZCanopy confirms the report, the system automatically returns your booking fee to the payment method you used. See our Refund Policy for the full conditions.",
+  },
+  {
     q: "What happens if fraud is reported?",
     a: "ZCanopy cooperates with authorities. By agreeing to our Terms of Agreement, you consent to your broker information being shared with the relevant authorities in the event of suspected fraud.",
   },

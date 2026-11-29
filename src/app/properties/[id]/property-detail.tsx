@@ -24,6 +24,31 @@ function formatUGX(n: number) {
   }
 }
 
+/** Reassurance shown beside every booking action, including the mobile sticky bar. */
+function BookingRefundNotice({ compact = false }: { compact?: boolean }) {
+  if (compact) {
+    return (
+      <p className="mb-1 text-[10px] leading-snug text-gray-500">
+        Fraud by receiver or property not as shown? The system returns your fee automatically.{" "}
+        <Link href="/refund-policy" className="font-semibold text-[var(--zcanopy-primary)] hover:underline">
+          Details
+        </Link>
+      </p>
+    );
+  }
+
+  return (
+    <p className="mt-2 text-xs leading-relaxed text-gray-500">
+      You are protected: if the receiver commits fraud, or the property is not as shown and you are not
+      satisfied with it, the system automatically returns your booking fee once ZCanopy confirms your
+      report.{" "}
+      <Link href="/refund-policy" className="font-semibold text-[var(--zcanopy-primary)] hover:underline">
+        Read the Refund Policy
+      </Link>
+    </p>
+  );
+}
+
 interface Property {
   id: string;
   title: string;
@@ -765,6 +790,7 @@ export default function PropertyDetailClient({
                 <span className="text-sm font-semibold text-[var(--zcanopy-card-brown)]">{videos.length}</span>
               </div>
             </div>
+            {property.isAvailable && <BookingRefundNotice />}
             {property.isAvailable && (
               <TrackClick
                 event="checkout_initiated"
@@ -932,6 +958,7 @@ export default function PropertyDetailClient({
           pays for, so "book" and "pay inspection fee" are the same action. */}
       {property.isAvailable && !selectedProperty && !galleryOpen && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--zcanopy-surface)] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.10)] sm:hidden">
+          <BookingRefundNotice compact />
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
@@ -1030,6 +1057,7 @@ export default function PropertyDetailClient({
                   <div className="rounded-xl border border-gray-100 bg-gray-50 p-4 text-sm text-gray-600">
                      <p className="font-semibold text-[var(--zcanopy-card-brown)]">Inspection fee: {selectedProperty.brokerBookingFee !== undefined ? formatUGX(selectedProperty.brokerBookingFee) : "Not set"}</p>
                     <p className="mt-2">Paying it books your inspection. You will receive a message having an invoice code on both email and SMS showing your invoice payment code.</p>
+                    <BookingRefundNotice />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700">Full Name</label>

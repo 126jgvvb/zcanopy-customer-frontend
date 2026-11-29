@@ -24,17 +24,19 @@ const SECTIONS: Section[] = [
     id: "eligibility",
     title: "2. When You Qualify for a Refund",
     body: [
-      "A refund of your funds applies only if you physically reach the property you booked — that is, you go to the property on the ground — and you encounter one of the following two situations:",
+      "Your booking fee (inspection fee) can be returned when you reach the property you booked — that is, you go to the property on the ground — and one of the following applies:",
       "Price mismatch: the actual price of the property on the ground is different from the price that was shown to you on the Platform at the time you made your payment.",
       "Property already taken: you find that the property has already been taken (for example, it has already been booked, sold, rented out, or otherwise committed to another person), and it is therefore not available to you despite your payment.",
+      "Fraud by the receiver: the broker, landlord, or person receiving the booking fee misrepresents the listing, asks you to pay outside ZCanopy, or otherwise acts fraudulently.",
+      "Property not as shown: the property is materially different from the listing, unsafe, unavailable for inspection, or you are not satisfied with it when you arrive. Report this at the viewing so ZCanopy can verify it.",
     ],
   },
   {
     id: "not-eligible",
     title: "3. When Refunds Do Not Apply",
     body: [
-      "Outside of the two situations described in Section 2, refunds are not offered. In particular, no refund will be issued if you did not reach the property on the ground, or if the price shown on the Platform matches the price on the ground and the property is still available to you.",
-      "Changing your mind, failing to visit the property, or no longer needing the property does not qualify you for a refund.",
+      "Outside of the situations described in Section 2, refunds are not offered. In particular, no refund will be issued if you did not reach the property on the ground, or if you simply change your mind after the property was shown as described and is still available to you.",
+      "Choosing not to visit, no longer needing the property, or failing to report a problem at the viewing does not by itself qualify you for a refund.",
     ],
   },
   {
@@ -42,16 +44,16 @@ const SECTIONS: Section[] = [
     title: "4. How to Request a Refund",
     body: [
       "To request a refund, contact ZCanopy support as soon as possible after reaching the property, and in any case within the period stated by our support team.",
-      "Include your full name, the property booked, your payment reference or transaction details, the date you visited the property, and a clear description of what you found on the ground.",
-      "Where available, attach supporting evidence — such as a photo or short video of the property, the price displayed on the ground, or confirmation that the property is already taken.",
+      "Include your full name, the property booked, your payment reference or transaction details, the date you visited the property, and say whether the issue was fraud by the receiver or that the property was not as shown and you were not satisfied with it.",
+      "Where available, attach supporting evidence — such as a photo or short video of the property, the price displayed on the ground, confirmation that the property is already taken, or messages showing a request to pay outside ZCanopy.",
     ],
   },
   {
     id: "processing",
     title: "5. How Refunds Are Processed",
     body: [
-      "Once your request is received, ZCanopy will review the information and may contact you or the broker for verification. If your claim is confirmed to fall within Section 2, your refund will be approved.",
-      "Approved refunds are returned through the same payment channel you used where possible, such as the mobile money number or account used to pay. Processing times may vary depending on the payment provider.",
+      "Once your report is received, ZCanopy verifies the information and may contact you or the broker. When fraud by the receiver is confirmed, or the property is confirmed not to be as shown and you are not satisfied with it, the system automatically returns your booking fee without waiting for the receiver to approve the release.",
+      "Returned funds go back through the same payment channel you used where possible, such as the mobile money number or account used to pay. Processing times may vary depending on the payment provider.",
       "ZCanopy reserves the right to decline any request that does not meet the conditions in Section 2 or that is found to be fraudulent, inaccurate, or incomplete.",
     ],
   },
@@ -95,9 +97,10 @@ export default function RefundPolicyPage() {
           style={{ border: `1px solid ${COLORS.accentGold}`, backgroundColor: `${COLORS.accentGold}1A` }}
         >
           <p className="text-sm text-gray-700">
-            In short: your funds can be refunded only if you reach the property on the ground and the
-            price differs from what was shown, or if the property is found to be already taken. If the
-            property is available at the listed price, no refund applies.
+            In short: your booking fee can be returned when you reach the property and the price
+            differs, the property is already taken, the receiver commits fraud, or the property is not
+            as shown and you are not satisfied. Confirmed cases are returned automatically by the
+            system to the payment method you used.
           </p>
           <Link
             href="/help"
