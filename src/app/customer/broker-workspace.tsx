@@ -14,6 +14,23 @@ const TABS: Array<{ id: WorkspaceTab; label: string; icon: typeof Home }> = [
   { id: 'wallet', label: 'Wallet', icon: Wallet },
 ];
 
+// Matches the Flutter broker property editor, with `sell` added so a listing
+// can be categorised as a property for sale. The gateway normalises `sell`
+// to the stored `sale` listing kind.
+const PROPERTY_TYPES = [
+  'Bungalow',
+  'Townhouse',
+  'Apartment',
+  'Condominium',
+  'Studio',
+  'Single Room',
+  'Double Room',
+  'Self-contained',
+  'Plot of Land',
+  'Shop Unit',
+  'sell',
+];
+
 const inputClass =
   'w-full rounded-xl border border-[var(--zcanopy-border)] bg-white px-4 py-2.5 text-sm shadow-sm outline-none transition focus:border-[var(--zcanopy-primary)] focus:ring-2 focus:ring-[var(--zcanopy-primary)]/30 dark:bg-[var(--zcanopy-surface)]';
 const cardClass =
@@ -71,8 +88,12 @@ function PropertyForm({
 }) {
   const [title, setTitle] = useState(String(property?.title ?? ''));
   const [description, setDescription] = useState(String(property?.description ?? ''));
-  const [propertyType, setPropertyType] = useState(String(property?.propertyType ?? 'apartment'));
-  const [listingKind, setListingKind] = useState(String(property?.listingKind ?? 'rent'));
+  const initialPropertyType = String(property?.propertyType ?? 'Bungalow');
+  const rawListingKind = String(property?.listingKind ?? 'rent').toLowerCase();
+  const [propertyType, setPropertyType] = useState(initialPropertyType);
+  const [listingKind, setListingKind] = useState(
+    rawListingKind === 'sale' || rawListingKind === 'sell' ? 'sell' : 'rent',
+  );
   const [location, setLocation] = useState(String(property?.location ?? ''));
   const [subCounty, setSubCounty] = useState(String(property?.subCounty ?? ''));
   const [district, setDistrict] = useState(String(property?.district ?? ''));
@@ -151,13 +172,18 @@ function PropertyForm({
         </label>
         <label>
           <span className="mb-1 block text-xs font-medium" style={{ color: 'var(--zcanopy-muted)' }}>Property type</span>
-          <input className={inputClass} value={propertyType} onChange={(e) => setPropertyType(e.target.value)} placeholder="apartment" />
+          <select className={inputClass} value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
+            {!PROPERTY_TYPES.includes(propertyType) && <option value={propertyType}>{propertyType}</option>}
+            {PROPERTY_TYPES.map((type) => (
+              <option key={type} value={type}>{type === 'sell' ? 'Sell' : type}</option>
+            ))}
+          </select>
         </label>
         <label>
           <span className="mb-1 block text-xs font-medium" style={{ color: 'var(--zcanopy-muted)' }}>Listing kind</span>
           <select className={inputClass} value={listingKind} onChange={(e) => setListingKind(e.target.value)}>
-            <option value="rent">Rent</option>
-            <option value="sale">Sale</option>
+            <option value="rent">For rent</option>
+            <option value="sell">Sell / For sale</option>
           </select>
         </label>
         <label className="sm:col-span-2">
@@ -443,6 +469,10 @@ export default function BrokerWorkspace() {
                     <div className="min-w-[180px] flex-1">
                       <p className="font-semibold" style={{ color: 'var(--zcanopy-card-brown)' }}>{property.title || 'Untitled property'}</p>
                       <p className="mt-1 text-xs" style={{ color: 'var(--zcanopy-muted)' }}>{property.location || 'Location not set'}</p>
+                      <p className="mt-1 text-xs" style={{ color: 'var(--zcanopy-muted)' }}>
+                        {['sale', 'sell'].includes(String(property.listingKind || '').toLowerCase()) ? 'Sell' : 'Rent'}
+                        {property.propertyType ? ` · ${property.propertyType}` : ''}
+                      </p>
                       <p className="mt-2 text-sm font-bold" style={{ color: 'var(--zcanopy-primary)' }}>{money(property.price ?? property.amount)}</p>
                     </div>
                     <div className="flex flex-col items-end gap-2">
