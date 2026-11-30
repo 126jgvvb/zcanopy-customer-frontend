@@ -250,7 +250,7 @@ export async function apiFetch<T = unknown>(
     method = "GET",
     body,
     token,
-    sessionId: _sessionId,
+    sessionId,
     query,
     fallback,
     skipSessionHeader: _skipSessionHeader,
@@ -260,6 +260,10 @@ export async function apiFetch<T = unknown>(
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  // Flutter broker sessions send the broker session token alongside the JWT.
+  // The gateway's JwtAuthGuard only needs the JWT, but forwarding this keeps the
+  // mobile and web broker clients behaviourally identical.
+  if (sessionId) headers["x-session-id"] = sessionId;
 
   try {
     const res = await fetch(buildUrl(path, query), {
@@ -675,6 +679,11 @@ customer: {
         email: string;
         phoneNumber: string;
         brokerBrandName?: string;
+        idFrontUrl?: string;
+        idBackUrl?: string;
+        legalName?: string;
+        idNumber?: string;
+        deviceId?: string;
       },
     ) =>
       apiFetch<{
@@ -689,6 +698,10 @@ customer: {
         token?: string;
         /** 10-minute token passed to the broker dashboard in a URL hash. */
         handoffToken?: string;
+        sessionToken?: string;
+        sessionId?: string;
+        expiresAt?: string;
+        ttlSeconds?: number;
       }>("/web/customer/broker-upgrade", { method: "POST", token, body }),
 
     getWallet: (token: string) =>
@@ -763,5 +776,89 @@ customer: {
 
     adminWithdraw: (token: string, body: { amount: number; phoneNumber: string; provider: 'MTN' | 'AIRTEL'; payeeName?: string; payeeEmail?: string; externalId?: string; payerNote?: string; payeeNote?: string; currency?: string }) =>
       apiFetch<{ success: boolean; message: string; transactionId?: string; referenceNumber?: string; status?: string; netAmount?: number }>("/web/admin/wallet/withdraw", { method: "POST", token, body }),
+  },
+
+  /**
+   * Broker workspace calls used by both the embedded customer-portal screens
+   * and the external broker dashboard. These use the 7-day web broker token
+   * returned by the upgrade endpoint or broker email login.
+   */
+  broker: {
+    emailLogin: (body: { email: string; password: string; deviceId?: string }) =>
+      apiFetch<{
+        token?: string;
+        id?: string;
+        email?: string;
+        username?: string;
+        role?: string;
+        type?: string;
+        brokerCode?: string;
+      }>("/web/auth/broker/email-login", {
+        method: "POST",
+        body: { ...body, deviceId: body.deviceId || "web-storefront" },
+        skipSessionHeader: true,
+      }),
+
+    me: (token: string) => apiFetch<any>("/brokers/me", { token }),
+
+    dashboard: (token: string) => apiFetch<any>("/brokers/dashboard/me", { token }),
+
+    properties: (token: string, brokerCode: string, page = 1, limit = 50) =>
+      apiFetch<{ properties?: any[]; data?: any[]; items?: any[]; total?: number }>(
+        "/listings/get_properties",
+        { token, query: { user_id: brokerCode, page, limit } },
+      ),
+
+    createProperty: (token: string, body: Record<string, unknown>) =>
+      apiFetch<any>("/properties", { method: "POST", token, body }),
+
+    updateProperty: (token: string, propertyId: string, updates: Record<string, unknown>) =>
+      apiFetch<any>(`/properties/${encodeURIComponent(propertyId)}`, { method: "POST", token, body: updates }),
+
+    deleteProperty: (token: string, propertyId: string) =>
+      apiFetch<any>(`/properties/${encodeURIComponent(propertyId)}/delete`, { method: "POST", token, body: {} }),
+
+    setAvailability: (token: string, propertyId: string, isAvailable: boolean) =>
+      apiFetch<any>(`/properties/${encodeURIComponent(propertyId)}/availability`, {
+        method: "PUT",
+        token,
+        body: { isAvailable },
+      }),
+
+    bookings: (token: string, page = 1, limit = 50) =>
+      apiFetch<{ bookings?: any[]; data?: any[]; items?: any[]; total?: number }>(
+        "/brokers/bookings",
+        { token, query: { page, limit } },
+      ),
+
+    wallet: (token: string) => apiFetch<any>("/brokers/wallet", { token }),
+
+    walletTransactions: (token: string, page = 1, limit = 30) =>
+      apiFetch<{ transactions?: any[]; data?: any[]; items?: any[]; total?: number }>(
+        "/brokers/wallet/transactions",
+        { token, query: { page, limit } },
+      ),
+
+    requestWithdrawalOtp: (token: string, verificationId?: string) =>
+      apiFetch<{ success?: boolean; message?: string }>("/brokers/withdraw/request-otp", {
+        method: "POST",
+        token,
+        body: verificationId ? { verificationId } : {},
+      }),
+
+    withdraw: (
+      token: string,
+      body: {
+        amount: number;
+        phoneNumber: string;
+        provider: "MTN" | "AIRTEL";
+        otp?: string;
+        payeeName?: string;
+      },
+    ) =>
+      apiFetch<{ success?: boolean; message?: string; transactionId?: string; referenceNumber?: string }>(
+        "/brokers/withdraw",
+        { method: "POST", token, body },
+      ),
   },
 };

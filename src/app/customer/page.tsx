@@ -14,13 +14,14 @@
   import CustomerBookingsContent from './bookings/page';
   import FindBookingContent from './find-booking/page';
   import CustomerBrokerUpgradeContent from './upgrade/broker-upgrade-form';
+  import BrokerWorkspace from './broker-workspace';
 import CustomerHelpSupport from '@/components/CustomerHelpSupport';
   import { safeRedirectPath, withRedirect } from '@/lib/authRedirect';
   import { BROKER_HANDOFF_URL, BROKER_LOGIN_URL } from '@/lib/navigation';
 
-type ActiveView = 'dashboard' | 'favorites' | 'bookings' | 'find-booking' | 'transactions' | 'messages' | 'notifications' | 'profile' | 'help' | 'upgrade' | 'broker-dashboard';
+type ActiveView = 'dashboard' | 'favorites' | 'bookings' | 'find-booking' | 'transactions' | 'messages' | 'notifications' | 'profile' | 'help' | 'upgrade' | 'broker-workspace' | 'broker-dashboard';
 
-const VALID_VIEWS: ActiveView[] = ['dashboard', 'favorites', 'bookings', 'find-booking', 'transactions', 'messages', 'notifications', 'profile', 'help', 'upgrade', 'broker-dashboard'];
+const VALID_VIEWS: ActiveView[] = ['dashboard', 'favorites', 'bookings', 'find-booking', 'transactions', 'messages', 'notifications', 'profile', 'help', 'upgrade', 'broker-workspace', 'broker-dashboard'];
 
 function getBrokerDashboardUrl() {
   if (typeof window === 'undefined') return BROKER_LOGIN_URL;
@@ -290,6 +291,7 @@ export default function CustomerPage() {
     { name: 'Notifications', icon: Bell, view: 'notifications', badge: notificationCount },
     { name: 'Help & Support', icon: LifeBuoy, view: 'help' },
     { name: 'Become a Broker', icon: Briefcase, view: 'upgrade' },
+    { name: 'Broker Workspace', icon: Briefcase, view: 'broker-workspace' },
     { name: 'Open Broker Dashboard', icon: ExternalLink, view: 'broker-dashboard' },
     { name: 'My Profile', icon: User, view: 'profile' },
   ];
@@ -331,6 +333,8 @@ export default function CustomerPage() {
         return <FindBookingContent />;
       case 'upgrade':
         return <CustomerBrokerUpgradeContent token={token} />;
+      case 'broker-workspace':
+        return <BrokerWorkspace />;
       case 'broker-dashboard':
         return (
           <div className="min-h-[500px]">
