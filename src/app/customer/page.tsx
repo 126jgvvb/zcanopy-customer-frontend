@@ -1,75 +1,265 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { webApi, authErrorMessage, clearSession } from '@/lib/api';
+import type { LucideIcon } from 'lucide-react';
 import {
+  ArrowRight,
+  ChevronRight,
   Heart,
-  CalendarCheck,
-  Search,
-  Receipt,
-  MessageCircle,
-  Bell,
-  User,
-  LayoutDashboard,
-  Eye,
-  EyeOff,
-  Menu,
-  X,
-  LifeBuoy,
-  Briefcase,
-  ExternalLink,
-  ChevronDown,
-  LogOut,
-  Mail,
   Home,
-  Truck,
-  Folder,
-  Shield,
-  Image,
+  Image as ImageIcon,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  MapPin,
+  MessageCircle,
+  Receipt,
+  User,
 } from 'lucide-react';
+import {
+  authErrorMessage,
+  clearSession,
+  getAuthToken,
+  getCustomerName,
+  webApi,
+} from '@/lib/api';
+import { safeRedirectPath } from '@/lib/authRedirect';
+import { toCdnUrl } from '@/lib/mediaUrl';
 import CustomerHelpSupport from '@/components/CustomerHelpSupport';
-import { safeRedirectPath, withRedirect } from '@/lib/authRedirect';
-import { BROKER_HANDOFF_URL, BROKER_LOGIN_URL } from '@/lib/navigation';
 
-// ---- Hero banner component ----
+type ActiveView =
+  | 'dashboard'
+  | 'favorites'
+  | 'bookings'
+  | 'find-booking'
+  | 'transactions'
+  | 'messages'
+  | 'notifications'
+  | 'profile'
+  | 'help'
+  | 'upgrade'
+  | 'broker-workspace'
+  | 'broker-dashboard';
+
+const VALID_VIEWS: ActiveView[] = [
+  'dashboard', 'favorites', 'bookings', 'find-booking',
+  'transactions', 'messages', 'notifications', 'profile', 'help',
+  'upgrade', 'broker-workspace', 'broker-dashboard',
+];
+
+const ACCOUNT_SECTIONS: { name: string; view: ActiveView; icon: LucideIcon }[] = [
+  { name: 'Dashboard', view: 'dashboard', icon: LayoutDashboard },
+  { name: 'Booked Properties', view: 'broker-workspace', icon: Home },
+  { name: 'Transactions', view: 'transactions', icon: Receipt },
+  { name: 'Saved', view: 'favorites', icon: Heart },
+  { name: 'Messages', view: 'messages', icon: MessageCircle },
+  { name: 'Settings', view: 'profile', icon: User },
+  { name: 'Help', view: 'help', icon: LifeBuoy },
+];
+
+const SECTION_ALIASES: Partial<Record<ActiveView, ActiveView>> = {
+  bookings: 'broker-workspace',
+  'find-booking': 'broker-workspace',
+};
+
+function isSectionActive(activeView: ActiveView, view: ActiveView) {
+  const resolved = SECTION_ALIASES[activeView] ?? activeView;
+  return resolved === view;
+}
+
+function formatAmount(amount: unknown) {
+  const value = typeof amount === 'number' ? amount : Number(amount);
+  return Number.isFinite(value) && value > 0 ? `UGX ${value.toLocaleString()}` : '—';
+}
+
+function formatDate(value: unknown) {
+  if (!value) return '—';
+  const date = new Date(value as string | number);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-UG', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function statusTone(status: string) {
+  if (['paid', 'completed', 'refunded', 'successful', 'success', 'released', 'approved'].includes(status)) {
+    return 'bg-emerald-50 text-emerald-700 ring-emerald-600/20';
+  }
+  if (['pending', 'processing', 'reversal_stopped'].includes(status)) {
+    return 'bg-amber-50 text-amber-700 ring-amber-600/20';
+  }
+  if (['reversed'].includes(status)) {
+    return 'bg-blue-50 text-blue-700 ring-blue-600/20';
+  }
+  return 'bg-red-50 text-red-700 ring-red-600/20';
+}
+
+function statusText(status: string) {
+  if (['paid', 'completed', 'successful', 'success'].includes(status)) return 'Paid';
+  if (['refunded', 'reversed'].includes(status)) return 'Refunded';
+  if (status === 'released') return 'Released';
+  if (status === 'approved') return 'Approved';
+  if (['pending', 'processing'].includes(status)) return 'Pending';
+  if (status === 'reversal_failed') return 'Reversal failed';
+  if (status === 'reversal_stopped') return 'Reversal stopped';
+  return 'Failed';
+}
+
+/**
+ * The payments service stores a free-text `reasonForPayment` rather than a
+ * `type` column, so derive a short label from the real reason.
+ */
+function transactionType(tx: any) {
+  if (tx?.isEscrowReversal) return 'Refund';
+  const reason = String(tx?.reasonForPayment ?? '').toLowerCase();
+  if (reason.includes('reversal') || reason.includes('refund')) return 'Refund';
+  if (reason.includes('subscription')) return 'Subscription';
+  if (reason.includes('platform') || reason.includes('commission') || reason.includes('service fee')) return 'Platform fee';
+  if (reason.includes('withdraw')) return 'Withdrawal';
+  if (reason.includes('inspection') || reason.includes('access') || reason.includes('viewing')) return 'Inspection fee';
+  if (reason.includes('booking')) return 'Booking';
+  return 'Payment';
+}
+
+function isRefundTransaction(tx: any) {
+  return !!tx?.isEscrowReversal || /refund|reversal/i.test(String(tx?.reasonForPayment ?? ''));
+}
+
+// ---- Account navigation (desktop sidebar + mobile pills) ----
+function AccountNav({
+  activeView,
+  onChange,
+  variant,
+  counts,
+}: {
+  activeView: ActiveView;
+  onChange: (view: ActiveView) => void;
+  variant: 'sidebar' | 'pills';
+  counts: Partial<Record<ActiveView, number>>;
+}) {
+  if (variant === 'pills') {
+    return (
+      <nav aria-label="Account sections" className="flex gap-2 overflow-x-auto pb-0.5">
+        {ACCOUNT_SECTIONS.map(({ name, view, icon: Icon }) => {
+          const active = isSectionActive(activeView, view);
+          const count = counts[view] ?? 0;
+          return (
+            <button
+              key={view}
+              type="button"
+              onClick={() => onChange(view)}
+              aria-current={active ? 'page' : undefined}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? 'border-[var(--zcanopy-card-brown)] bg-[var(--zcanopy-card-brown)] text-white'
+                  : 'border-black/10 bg-[var(--zcanopy-surface)] text-[var(--zcanopy-card-brown)] hover:border-[var(--zcanopy-accent-gold)]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {name}
+              {count > 0 && (
+                <span
+                  className={`ml-0.5 rounded-full px-1.5 text-[10px] font-semibold ${
+                    active ? 'bg-white/20 text-white' : 'bg-[var(--zcanopy-accent-gold)]/20 text-[var(--zcanopy-primary)]'
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+    );
+  }
+
+  return (
+    <nav aria-label="Account sections" className="space-y-1">
+      {ACCOUNT_SECTIONS.map(({ name, view, icon: Icon }) => {
+        const active = isSectionActive(activeView, view);
+        const count = counts[view] ?? 0;
+        return (
+          <button
+            key={view}
+            type="button"
+            onClick={() => onChange(view)}
+            aria-current={active ? 'page' : undefined}
+            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+              active
+                ? 'bg-[var(--zcanopy-accent-gold)]/15 font-semibold text-[var(--zcanopy-primary)]'
+                : 'text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10'
+            }`}
+          >
+            <Icon className="h-4 w-4" />
+            <span className="flex-1 text-left">{name}</span>
+            {count > 0 && (
+              <span className="rounded-full bg-[var(--zcanopy-accent-gold)]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--zcanopy-primary)]">
+                {count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+// ---- Section heading ----
+function SectionHeading({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 className="font-display text-xl text-[var(--zcanopy-card-brown)] md:text-2xl">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-sm text-[var(--zcanopy-muted)]">{subtitle}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+// ---- Hero / CTA card ----
 function HeroBanner() {
   return (
-    <section className="lg:col-span-1 col-span-full bg-[var(--zcanopy-surface)] rounded-2xl overflow-hidden lg:max-w-2xl mx-auto mt-6 md:mt-10">
-      <div className="relative h-64 flex items-end p-6 lg:p-8">
-        <div className="absolute right-0 top-0 w-64 h-64 bg-[var(--zcanopy-primary)] rounded-2xl -translate-y-1/2 translate-x-1/2 opacity-5 after:content-none after:hidden">
-          <svg viewBox="0 0 200 200" className="absolute inset-0 w-full h-full object-cover">
-            <path d="M100 20 C60 20 30 50 30 85 C30 130 60 160 100 160 C140 160 170 130 170 85 C170 50 140 20 100 20 Z" fill="#{String('FFF').padStart(6,'F')}" />
-            <path d="M100 120 C70 120 45 150 45 180 C45 210 70 240 100 240 C130 240 155 210 155 180 C155 150 130 120 100 120 Z" fill="#{String('111').padStart(3,'1')}" />
-          </svg>
-        </div>
-        <div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-white">
-            Find &amp; Lock Your Next Rental Easily
-          </h1>
-          <p className="mt-2 text-lg lg:text-xl text-white/80">
-            Browse verified properties, schedule inspections, and secure your next home.
-          </p>
-          <Link
-            href="/properties?view=rent"
-            className="mt-4 inline-flex items-center gap-2 rounded-md bg-white px-5 py-3 text-sm font-semibold text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10 transition-colors"
-          >
-            Explore Now
-            <svg viewBox="0 0 24 24" width="18" height="18">
-              <path fill="none" stroke="currentColor" stroke-width="2.5" d="M5 12h14M12 5l7 7-7 7"/>
-            </svg>
-          </Link>
-        </div>
+    <section className="overflow-hidden rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] shadow-sm">
+      <div className="p-4 md:p-6">
+        <span className="inline-flex items-center rounded-full border border-black/10 bg-[var(--zcanopy-accent-gold)]/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--zcanopy-primary)]">
+          Featured
+        </span>
+        <h2 className="mt-3 font-display text-2xl leading-tight text-[var(--zcanopy-card-brown)] md:text-3xl">
+          Find &amp; Lock Your Next Rental Easily
+        </h2>
+        <p className="mt-2 max-w-md text-sm text-[var(--zcanopy-muted)] md:text-base">
+          Browse verified properties, schedule inspections, and secure your next home.
+        </p>
+        <Link
+          href="/properties?view=rent"
+          className="mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--zcanopy-primary)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--zcanopy-primary-alt)]"
+        >
+          Explore Now
+          <ArrowRight className="h-4 w-4" />
+        </Link>
       </div>
     </section>
   );
 }
 
-// ---- Previous Transactions Table ----
-function PreviousTransactions({token}: {token?: string}) {
-  const { data, error, isLoading } = useSWR(
+// ---- Previous Transactions (desktop table + mobile cards) ----
+function PreviousTransactions({ token }: { token?: string }) {
+  const [filter, setFilter] = useState<'all' | 'refunds'>('all');
+  const { data, isLoading } = useSWR(
     token ? ['customer-transactions', token] : null,
     async () => {
       const res = await webApi.customer.getTransactions(token!, 1, 100);
@@ -81,80 +271,117 @@ function PreviousTransactions({token}: {token?: string}) {
   const transactions = data || [];
   const isLoaded = !isLoading && !!data;
 
+  // The payments payload only carries a propertyId, while the booking list is
+  // the place that resolves it to a human-readable title. SWR shares this key
+  // with BookedProperties, so the request is deduplicated.
+  const { data: bookingRows } = useSWR(
+    token ? ['customer-booked-properties', token] : null,
+    async () => {
+      const res = await webApi.customer.getBookings(token!, 1, 50);
+      return res.bookings || [];
+    },
+    { revalidateOnFocus: false }
+  );
+
+  const propertyTitleById = new Map<string, string>();
+  for (const booking of bookingRows || []) {
+    if (booking?.propertyId && booking?.propertyTitle) {
+      propertyTitleById.set(String(booking.propertyId), booking.propertyTitle);
+    }
+  }
+
+  const resolveProperty = (tx: any) => {
+    if (tx?.propertyTitle) return tx.propertyTitle;
+    if (tx?.propertyId) {
+      const title = propertyTitleById.get(String(tx.propertyId));
+      if (title) return title;
+    }
+    return 'Unassigned / General';
+  };
+
   if (!isLoaded) return null;
 
-  return (
-    <section className="lg:col-span-1 col-span-full space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-[var(--zcanopy-card-brown)] mb-3">Previous Transactions</h2>
-        <p className="text-sm text-[var(--zcanopy-muted)] mb-4">
-          Filter: <Link href="/customer?view=transactions" className="text-[var(--zcanopy-primary)] hover:underline">All</Link>
-          <span className="mx-2">|</span>
-          <Link href="/customer?view=transactions" className="text-[var(--zcanopy-primary)] hover:underline">Refunds</Link>
-        </p>
-      </div>
+  const filtered = filter === 'refunds'
+    ? transactions.filter(isRefundTransaction)
+    : transactions;
 
-      <div className="overflow-x-auto rounded-xl border bg-white p-4 shadow-sm dark:bg-[var(--zcanopy-surface)]">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b bg-[var(--zcanopy-muted)]/10">
-              <th className="text-left text-xs font-medium text-[var(--zcanopy-muted)] p-3">Property / Booking</th>
-              <th className="text-left text-xs font-medium text-[var(--zcanopy-muted)] p-3">Contact / Reference</th>
-              <th className="text-left text-xs font-medium text-[var(--zcanopy-muted)] p-3">Type</th>
-              <th className="text-right text-xs font-medium text-[var(--zcanopy-muted)] p-3">Amount</th>
-              <th className="text-left text-xs font-medium text-[var(--zcanopy-muted)] p-3">Status</th>
+  return (
+    <section className="space-y-4">
+      <SectionHeading
+        title="Previous Transactions"
+        subtitle="Payments and refunds on your bookings."
+        action={
+          <div className="flex gap-2">
+            {(['all', 'refunds'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setFilter(value)}
+                aria-pressed={filter === value}
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
+                  filter === value
+                    ? 'border-[var(--zcanopy-card-brown)] bg-[var(--zcanopy-card-brown)] text-white'
+                    : 'border-black/10 bg-[var(--zcanopy-surface)] text-[var(--zcanopy-card-brown)] hover:border-[var(--zcanopy-accent-gold)]'
+                }`}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+        }
+      />
+
+      {/* Desktop table */}
+      <div className="hidden max-h-96 overflow-y-auto overscroll-contain rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] shadow-sm md:block">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 z-10 bg-[var(--zcanopy-surface)]">
+            <tr className="border-b border-black/5 text-left">
+              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--zcanopy-muted)]">Property / Booking</th>
+              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--zcanopy-muted)]">Contact / Reference</th>
+              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--zcanopy-muted)]">Type</th>
+              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-[var(--zcanopy-muted)]">Amount</th>
+              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--zcanopy-muted)]">Status</th>
             </tr>
           </thead>
           <tbody>
-            {transactions.map((tx, i) => {
-              const status = (tx?.paymentStatus ?? tx?.status ?? 'completed').toString().toLowerCase();
-              const type = (tx?.type ?? 'Inspection Fee').toString();
-              const amount = tx?.amount ?? 0;
+            {filtered.map((tx, i) => {
+              const status = String(tx?.paymentStatus ?? tx?.status ?? 'pending').toLowerCase();
+              const type = transactionType(tx);
               const ref = tx?.transactionCode ?? tx?.referenceNumber ?? '—';
-              const prop = tx?.propertyTitle ?? tx?.propertyName ?? '—';
-              const email = tx?.customerEmail ?? tx?.customerPhone ?? '—';
-
-              const statusBg = status === 'paid' || status === 'completed' || status === 'refunded'
-                ? 'bg-green-100 text-green-800'
-                : status === 'pending'
-                  ? 'bg-amber-100 text-amber-800'
-                  : 'bg-red-100 text-red-800';
+              const property = resolveProperty(tx);
+              const contact = tx?.customerEmail ?? tx?.clientPhone ?? tx?.customerPhone ?? '—';
 
               return (
-                <tr key={i} className="border-b hover:bg-[var(--zcanopy-accent-gold)]/5 transition-colors">
-                  <td className="p-3">
-                    <div className="h-8 w-8 rounded-full bg-[var(--zcanopy-accent-gold)]/20 flex items-center justify-center">
-                      <Photo className="h-4 w-4 text-[var(--zcanopy-primary)]" />
+                <tr key={i} className="border-b border-black/5 last:border-0 hover:bg-[var(--zcanopy-accent-gold)]/5">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--zcanopy-accent-gold)]/15">
+                        <ImageIcon className="h-4 w-4 text-[var(--zcanopy-primary)]" />
+                      </span>
+                      <span className="line-clamp-2 text-[var(--zcanopy-card-brown)]">{property}</span>
                     </div>
-                    <p className="mt-1 text-sm">{prop}</p>
                   </td>
-                  <td className="p-3">
-                    <p className="text-xs line-clamp-1">{email}</p>
-                    <p className="text-xs opacity-60">{ref}</p>
+                  <td className="px-4 py-3">
+                    <p className="line-clamp-1 text-xs text-[var(--zcanopy-card-brown)]">{contact}</p>
+                    <p className="text-xs text-[var(--zcanopy-muted)]">{ref}</p>
                   </td>
-                  <td className="p-3">
-                    <span className="capitalize text-xs font-medium">{type}</span>
+                  <td className="px-4 py-3">
+                    <span className="text-xs font-medium capitalize text-[var(--zcanopy-card-brown)]">{type}</span>
                   </td>
-                  <td className="p-3 text-right">
-                    <p className="font-medium">{amount > 0 ? `UGX ${amount.toLocaleString()}` : '—'}</p>
+                  <td className="px-4 py-3 text-right font-medium text-[var(--zcanopy-card-brown)]">
+                    {formatAmount(tx?.amount)}
                   </td>
-                  <td className="p-3">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium ${statusBg}`}
-                    >
-                      {status === 'paid' || status === 'completed' || status === 'refunded'
-                        ? 'Paid'
-                        : status === 'pending'
-                          ? 'Pending'
-                          : 'Failed'}
+                  <td className="px-4 py-3">
+                    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${statusTone(status)}`}>
+                      {statusText(status)}
                     </span>
                   </td>
                 </tr>
               );
             })}
-            {transactions.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
-                <td colSpan={5} className="p-6 text-center text-[var(--zcanopy-muted)]">
+                <td colSpan={5} className="px-4 py-10 text-center text-[var(--zcanopy-muted)]">
                   No transactions found.
                 </td>
               </tr>
@@ -162,17 +389,52 @@ function PreviousTransactions({token}: {token?: string}) {
           </tbody>
         </table>
       </div>
+
+      {/* Mobile cards */}
+      <div className="space-y-3 md:hidden">
+        {filtered.map((tx, i) => {
+          const status = String(tx?.paymentStatus ?? tx?.status ?? 'pending').toLowerCase();
+          const type = transactionType(tx);
+          const ref = tx?.transactionCode ?? tx?.referenceNumber ?? '—';
+          const property = resolveProperty(tx);
+          const contact = tx?.customerEmail ?? tx?.clientPhone ?? tx?.customerPhone ?? '—';
+
+          return (
+            <article key={i} className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-base font-semibold text-[var(--zcanopy-card-brown)]">{formatAmount(tx?.amount)}</p>
+                <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${statusTone(status)}`}>
+                  {statusText(status)}
+                </span>
+              </div>
+              <p className="mt-1 text-sm font-medium capitalize text-[var(--zcanopy-muted)]">{type}</p>
+              <p className="mt-1 text-xs text-[var(--zcanopy-muted)]">
+                {ref} · {contact}
+              </p>
+              <div className="mt-3 flex items-center gap-2 border-t border-black/5 pt-3">
+                <ImageIcon className="h-4 w-4 shrink-0 text-[var(--zcanopy-primary)]" />
+                <span className="line-clamp-2 text-sm text-[var(--zcanopy-card-brown)]">{property}</span>
+              </div>
+            </article>
+          );
+        })}
+        {filtered.length === 0 && (
+          <p className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-6 text-center text-sm text-[var(--zcanopy-muted)] shadow-sm">
+            No transactions found.
+          </p>
+        )}
+      </div>
     </section>
   );
 }
 
-// ---- Booked Properties Cards ----
-function BookedProperties({token}: {token?: string}) {
-  const { data, error, isLoading } = useSWR(
+// ---- Booked Properties ----
+function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 | 2 }) {
+  const { data, isLoading } = useSWR(
     token ? ['customer-booked-properties', token] : null,
     async () => {
-      const res = await webApi.customer.getBookings(token, 1, 50);
-      return res.bookings || res.data || res.items || [];
+      const res = await webApi.customer.getBookings(token!, 1, 50);
+      return res.bookings || [];
     },
     { revalidateOnFocus: false }
   );
@@ -180,88 +442,131 @@ function BookedProperties({token}: {token?: string}) {
   const bookings = data || [];
   const isLoaded = !isLoading && !!data;
 
-  if (!isLoaded) return <div className="py-8 text-center text-[var(--zcanopy-muted)]">Loading booked properties…</div>;
+  if (!isLoaded) {
+    return (
+      <p className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-6 text-center text-sm text-[var(--zcanopy-muted)] shadow-sm">
+        Loading booked properties…
+      </p>
+    );
+  }
 
   return (
-    <section className="lg:col-span-1 col-span-full space-y-4">
-      <div className="flex justify-between items-center border-b pb-3 mb-4">
-        <h2 className="text-xl font-semibold text-[var(--zcanopy-card-brown)]">Booked Properties</h2>
-        <a href="#"
-           className="text-sm text-[var(--zcanopy-primary)] hover:underline">
-          See All
-        </a>
-      </div>
+    <section className="space-y-4">
+      <SectionHeading
+        title="Booked Properties"
+        subtitle="Homes you have reserved with ZCanopy."
+        action={
+          <Link
+            href="/customer?view=broker-workspace"
+            className="inline-flex items-center gap-1 text-sm font-medium text-[var(--zcanopy-primary)] hover:underline"
+          >
+            See all
+            <ChevronRight className="h-4 w-4" />
+          </Link>
+        }
+      />
 
-      <div className="space-y-3">
+      <div className={columns === 2 ? 'grid gap-4 sm:grid-cols-2' : 'grid gap-4'}>
         {bookings.map((b, i) => {
-          const status = (b?.status ?? 'active').toString().toLowerCase();
+          const status = String(b?.status ?? 'pending').toLowerCase();
           const title = b?.propertyTitle ?? b?.title ?? 'Untitled Property';
-          const location = b?.location ?? b?.neighborhood ?? 'Location not set';
-          const rate = b?.amount ?? b?.rent ?? 0;
-          const image = b?.imageUrl ? b?.imageUrl[0] ?? b?.image : undefined;
-          const inspection = (b?.inspectionStatus ?? b?.bookingState).toString().toLowerCase();
+          const location = b?.location ?? 'Location not set';
+          const amount = Number(b?.amount ?? 0);
+          const price = Number(b?.price ?? 0);
+          const listingKind = String(b?.listingKind ?? 'rent').toLowerCase();
+          const image = toCdnUrl(
+            Array.isArray(b?.imageUrl) ? b?.imageUrl[0] : b?.imageUrl ?? b?.image,
+          );
+          const href = b?.propertyId ? `/properties/${b.propertyId}` : '/properties';
+          const dateLabel = formatDate(b?.date);
 
-          const statusLabel = inspection
-            .includes('booked') || inspection.includes('locked')
-            ? 'Inspection Booked'
-            : inspection.includes('active')
-              ? 'Active'
-              : 'Available';
+          const fundsReleased = !!b?.fundsReleased;
+          const fundsReversed = !!b?.fundsReversed || status === 'reversed';
 
-          const statusBg = status === 'active' || status === 'booked'
-            ? 'bg-[var(--zcanopy-primary)]/20 text-[var(--zcanopy-primary)]'
-            : 'bg-[var(--zcanopy-accent-gold)]/20 text-[var(--zcanopy-accent-gold)]';
+          const statusLabel = fundsReversed
+            ? 'Refunded'
+            : fundsReleased
+              ? 'Funds released'
+              : status === 'approved'
+                ? 'Approved'
+                : status === 'booked'
+                  ? 'Booked'
+                  : status === 'active'
+                    ? 'Active'
+                    : status === 'declined'
+                      ? 'Declined'
+                      : status === 'released'
+                        ? 'Released'
+                        : status === 'pending'
+                          ? 'Pending'
+                          : status.charAt(0).toUpperCase() + status.slice(1);
+
+          const statusBadge = fundsReversed
+            ? 'bg-blue-600 text-white'
+            : fundsReleased || status === 'approved'
+              ? 'bg-emerald-600 text-white'
+              : status === 'pending'
+                ? 'bg-amber-600 text-white'
+                : status === 'declined'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-[var(--zcanopy-primary)] text-white';
 
           return (
             <article
               key={i}
-              className="group rounded-xl overflow-hidden border bg-white dark:bg-[var(--zcanopy-surface)] hover-shadow-lg transition-shadow"
-              style={{ boxShadow: '0 1px 2px 0 rgb(0 0 0 / 0.05), 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 2px 4px -1px rgb(0 0 0 / 0.1)' }}
+              className="group overflow-hidden rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] shadow-sm transition-shadow hover:shadow-md"
             >
-              <a href="#">
-                <div className="relative">
-                  {image && (
+              <Link href={href} className="block">
+                <div className="relative h-40 w-full overflow-hidden bg-[var(--zcanopy-accent-gold)]/15">
+                  {image ? (
                     <img
                       src={image}
                       alt={title}
-                      className="w-full h-48 object-cover transition-transform group-hover:scale-[1.02]"
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
-                  )}
-                  {(!image || b?.status === 'active') && (
-                    <div
-                      className={`absolute left-0 bottom-0 rounded-t-xl ${statusBg} px-2.5 py-1 text-xs font-medium`}
-                    >
-                      {statusLabel}
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[var(--zcanopy-accent-gold)]">
+                      <ImageIcon className="h-7 w-7" />
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.18em]">ZCanopy</span>
                     </div>
                   )}
-                  {!image && (
-                    <div
-                      className="absolute left-0 bottom-0 rounded-t-xl bg-[var(--zcanopy-accent-gold)]/20 text-[var(--zcanopy-accent-gold)] px-2.5 py-1 text-xs font-medium">
-                      No image
-                    </div>
-                  )}
+                  <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-sm ${statusBadge}`}>
+                    {statusLabel}
+                  </span>
                 </div>
-              </a>
-              <div className="p-4">
-                <h3 className="font-semibold line-clamp-2 text-[var(--zcanopy-card-brown)]">{title}</h3>
-                <p className="mt-1 text-sm line-clamp-1 text-[var(--zcanopy-muted)]">{location}</p>
-                <p className="mt-2 flex justify-between items-center">
-                  <span className="text-xs font-medium opacity-70">
-                    {rate > 0 ? `UGX ${rate.toLocaleString()}/mo` : 'Rate n/a'}
-                  </span>
-                  <span className="text-xs font-medium opacity-60">
-                    {new Date(b?.createdAt ?? Date.now()).toLocaleDateString('en-UG', {
-                      year: 'numeric',
-                      month: 'short',
-                    })}
-                  </span>
+              </Link>
+
+              <div className="p-4 md:p-6">
+                <h3 className="line-clamp-2 font-semibold text-[var(--zcanopy-card-brown)]">{title}</h3>
+                <p className="mt-1 flex items-center gap-1 text-sm text-[var(--zcanopy-muted)]">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                  <span className="line-clamp-1">{location}</span>
                 </p>
+                <div className="mt-3 space-y-1.5 border-t border-black/5 pt-3">
+                  <div className="flex items-end justify-between gap-2">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--zcanopy-muted)]">
+                        {listingKind === 'sale' ? 'Asking price' : 'Monthly rent'}
+                      </p>
+                      <p className="text-sm font-semibold text-[var(--zcanopy-primary)]">
+                        {price > 0
+                          ? `UGX ${price.toLocaleString()}${listingKind === 'sale' ? '' : '/mo'}`
+                          : 'Price on request'}
+                      </p>
+                    </div>
+                    <span className="text-xs text-[var(--zcanopy-muted)]">{dateLabel}</span>
+                  </div>
+                  <p className="text-[11px] text-[var(--zcanopy-muted)]">
+                    Inspection fee: {amount > 0 ? `UGX ${amount.toLocaleString()}` : '—'}
+                  </p>
+                </div>
               </div>
             </article>
           );
         })}
         {bookings.length === 0 && (
-          <p className="p-4 text-center text-[var(--zcanopy-muted)]">
+          <p className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-6 text-center text-sm text-[var(--zcanopy-muted)] shadow-sm">
             No booked properties yet.
           </p>
         )}
@@ -270,113 +575,100 @@ function BookedProperties({token}: {token?: string}) {
   );
 }
 
-// ---- Sidebar Navigation ----
-function SidebarNav({token}: {token?: string}, setActiveView: (view: ActiveView) => void) {
-  const navItems = [
-    { name: 'Dashboard', view: 'dashboard', icon: LayoutDashboard },
-    { name: 'Booked Properties', view: 'broker-workspace', icon: Home },
-    { name: 'Transactions', view: 'transactions', icon: Receipt },
-    { name: 'Saved', view: 'favorites', icon: Heart },
-    { name: 'Messages', view: 'messages', icon: MessageCircle },
-    { name: 'Settings', view: 'profile', icon: User },
-  ];
+// ---- Empty section ----
+function EmptySection({
+  icon: Icon,
+  title,
+  description,
+  cta,
+  href,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  cta: string;
+  href: string;
+}) {
+  return (
+    <section className="space-y-4">
+      <SectionHeading title={title} />
+      <div className="flex flex-col items-center rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-8 text-center shadow-sm">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--zcanopy-accent-gold)]/15">
+          <Icon className="h-6 w-6 text-[var(--zcanopy-primary)]" />
+        </span>
+        <p className="mt-3 text-sm text-[var(--zcanopy-muted)]">{description}</p>
+        <Link
+          href={href}
+          className="mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--zcanopy-primary)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--zcanopy-primary-alt)]"
+        >
+          {cta}
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+// ---- Settings ----
+function AccountSettingsPanel({ name }: { name: string }) {
+  const displayName = name || 'Customer';
+  const initials = displayName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('') || 'Z';
 
   return (
-    <aside
-      className="lg:w-64 w-full lg:flex lg:flex-shrink-0 flex-shrink-0 flex-col h-screen border-r bg-[var(--zcanopy-surface)] border-r-[var(--zcanopy-border)]"
-    >
-      <div className="p-6 border-b border-[var(--zcanopy-border)]">
+    <section className="space-y-4">
+      <SectionHeading title="Settings" subtitle="Manage your profile and account preferences." />
+      <div className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-4 shadow-sm md:p-6">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-[var(--zcanopy-primary)] flex items-center justify-center">
-            <User className="h-5 w-5 text-white" />
-          </div>
-          <div>
-            <p className="font-semibold text-[var(--zcanopy-card-brown)]">Welcome Back!</p>
-            <p className="text-sm text-[var(--zcanopy-muted)]">
-              {token ? 'Customer' : 'Sign in'}
-            </p>
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--zcanopy-primary)] text-base font-semibold text-white">
+            {initials}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-[var(--zcanopy-card-brown)]">{displayName}</p>
+            <p className="text-sm text-[var(--zcanopy-muted)]">ZCanopy customer</p>
           </div>
         </div>
+        <div className="mt-5 grid gap-2 sm:grid-cols-2">
+          <Link
+            href="/customer/profile"
+            className="flex items-center justify-between rounded-xl border border-black/10 px-4 py-3 text-sm font-medium text-[var(--zcanopy-card-brown)] transition-colors hover:border-[var(--zcanopy-accent-gold)]"
+          >
+            Edit profile
+            <ChevronRight className="h-4 w-4 text-[var(--zcanopy-muted)]" />
+          </Link>
+          <Link
+            href="/properties"
+            className="flex items-center justify-between rounded-xl border border-black/10 px-4 py-3 text-sm font-medium text-[var(--zcanopy-card-brown)] transition-colors hover:border-[var(--zcanopy-accent-gold)]"
+          >
+            Browse properties
+            <ChevronRight className="h-4 w-4 text-[var(--zcanopy-muted)]" />
+          </Link>
+        </div>
       </div>
-
-      <nav className="flex-1 pt-2">
-        <ul className="space-y-1 px-1">
-          {navItems.map((item) => {
-            const isActive = item.view === (typeof window !== 'undefined' ? window.localStorage.getItem('activeView') || 'dashboard' : 'dashboard');
-            const bgClass = isActive
-              ? 'bg-[var(--zcanopy-accent-gold)]/10'
-              : 'hover:bg-[var(--zcanopy-accent-gold)]/10';
-            const textClass = isActive
-              ? 'text-[var(--zcanopy-primary)]'
-              : 'text-[var(--zcanopy-card-brown)]';
-            const fontClass = isActive ? 'font-medium' : 'text-sm';
-
-            return (
-              <li key={item.view} className="rounded-md py-2.5 px-3 cursor-pointer select-none">
-                <Link
-                  href="#"
-                  onClick={() => {
-                    setActiveView(item.view as ActiveView);
-                    if (typeof window !== 'undefined') {
-                      window.localStorage.setItem('activeView', item.view);
-                    }
-                  }}
-                  className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors ${bgClass} ${textClass} ${fontClass}`}
-                >
-                  {item.icon}
-                  <span>{item.name}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-
-      <div className="p-3 border-t border-[var(--zcanopy-border)] mt-auto">
-        <button
-          onClick={() => {
-            if (typeof window !== 'undefined') {
-              clearSession();
-              window.location.href = '/customer';
-            }
-          }}
-          className="w-full rounded-md px-3 py-2.5 text-sm font-medium text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10 transition-colors"
-        >
-          Logout
-        </button>
-      </div>
-    </aside>
+    </section>
   );
 }
 
-// ---- Mobile Sidebar Trigger ----
-function MobileSidebarTrigger({open, setOpen}: {open: boolean; setOpen: (v: boolean) => void}) {
+// ---- Dashboard home ----
+function DashboardHome({ token }: { token: string }) {
   return (
-    <button
-      className="lg:hidden flex items-center gap-2 rounded-md px-3 py-2 text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10 transition-colors"
-      onClick={() => setOpen(!open)}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        className="h-5 w-5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-      >
-        <path d="M4 6h16M4 12h16M4 18h16" />
-      </svg>
-      <span>{open ? 'Close' : 'Menu'}</span>
-    </button>
+    <div className="space-y-6">
+      <HeroBanner />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-1">
+          <BookedProperties token={token} />
+        </div>
+        <div className="lg:col-span-2">
+          <PreviousTransactions token={token} />
+        </div>
+      </div>
+    </div>
   );
 }
-
-type ActiveView = 'dashboard' | 'favorites' | 'bookings' | 'find-booking' | 'transactions' | 'messages' | 'notifications' | 'profile' | 'help' | 'upgrade' | 'broker-workspace' | 'broker-dashboard';
-
-const VALID_VIEWS: ActiveView[] = [
-  'dashboard', 'favorites', 'bookings', 'find-booking',
-  'transactions', 'messages', 'notifications', 'profile', 'help',
-  'upgrade', 'broker-workspace', 'broker-dashboard',
-];
 
 export default function CustomerPage() {
   const searchParams = useSearchParams();
@@ -386,40 +678,51 @@ export default function CustomerPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [ready, setReady] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [notificationCount, setNotificationCount] = useState(0);
+  const [bookingCount, setBookingCount] = useState(0);
   const [transactionCount, setTransactionCount] = useState(0);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
 
-  // Honours ?view=<tab> deep links
   const requestedView = searchParams.get('view');
+  const redirectTarget = safeRedirectPath(searchParams.get('redirect') || searchParams.get('from'));
+
+  // Restore the session on load so a refresh keeps the customer signed in.
+  useEffect(() => {
+    const stored = getAuthToken();
+    if (stored) {
+      setToken(stored);
+      const storedName = getCustomerName();
+      if (storedName) setCustomerName(storedName);
+    }
+    setReady(true);
+  }, []);
+
+  // Honour ?view=<tab> deep links, otherwise restore the last section.
   useEffect(() => {
     if (requestedView && VALID_VIEWS.includes(requestedView as ActiveView)) {
       setActiveView(requestedView as ActiveView);
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      const stored = window.localStorage.getItem('activeView') as ActiveView | null;
+      if (stored && VALID_VIEWS.includes(stored)) setActiveView(stored);
     }
   }, [requestedView]);
 
   useEffect(() => {
-    if (!token) return;
-    if (requestedView && VALID_VIEWS.includes(requestedView as ActiveView)) return;
-    setActiveView('dashboard');
-  }, [token, requestedView]);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('activeView', activeView);
+    }
+  }, [activeView]);
 
   useEffect(() => {
-    if (!token) return;
-    const name = localStorage.getItem('zcanopy_customer_name');
-    if (name) setCustomerName(name);
-    setLoggedIn(true);
-  }, [token]);
-
-  useEffect(() => {
-    if (loggedIn && redirectTarget) {
+    if (redirectTarget && token) {
       router.replace(redirectTarget, { scroll: false });
     }
-  }, [loggedIn, redirectTarget, router]);
+  }, [token, redirectTarget, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -438,7 +741,6 @@ export default function CustomerPage() {
         localStorage.setItem('zcanopy_customer_name', customerName || 'Customer');
       }
       setToken(sessionToken);
-      setLoggedIn(true);
       setCustomerName(customerName || 'Customer');
     } catch (err) {
       setError(authErrorMessage(err));
@@ -448,18 +750,25 @@ export default function CustomerPage() {
   };
 
   const handleGoogleLogin = () => {
-    const returnTo = router.pathname + router.search;
+    const returnTo = window.location.pathname + window.location.search;
     window.location.href = `/api/auth/google?redirect_uri=${encodeURIComponent(returnTo)}`;
   };
 
-  // Persist active view for sidebar
-  useEffect(() => {
+  const handleLogout = () => {
+    clearSession();
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem('activeView', activeView);
+      // `clearSession` only clears the generic session keys, so remove the
+      // customer auth token explicitly or the restore effect would sign us
+      // straight back in.
+      window.localStorage.removeItem('zcanopy_token');
+      window.localStorage.removeItem('zcanopy_customer_name');
+      window.localStorage.removeItem('activeView');
+      document.cookie = 'zcanopy_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/;SameSite=Lax';
+      setToken(null);
+      window.location.href = '/customer';
     }
-  }, [activeView]);
+  };
 
-  // Fetch transaction/book counts based on active view
   const summaryKey = token ? ['customer-summary', token] : null;
   const { data: summary } = useSWR(summaryKey, async () => {
     const [notifRes, bookingRes, txnRes] = await Promise.all([
@@ -478,6 +787,7 @@ export default function CustomerPage() {
     dedupingInterval: 5000,
     fallbackData: { notifications: 0, bookings: 0, transactions: 0 },
   });
+
   useEffect(() => {
     if (!summary) return;
     setNotificationCount(summary.notifications);
@@ -485,174 +795,194 @@ export default function CustomerPage() {
     setTransactionCount(summary.transactions);
   }, [summary]);
 
-  // --- Layout ---
-  // On lg+: three-column layout with sidebar
-  // On <lg: full-width stacked sections with mobile sidebar drawer
+  if (!ready) {
+    return <div className="min-h-[calc(100vh-4rem)] bg-[var(--zcanopy-background)]" />;
+  }
 
   if (!token) {
     return (
-      <div className="min-h-screen bg-[var(--zcanopy-surface)] flex flex-col items-center justify-center p-8">
-        <h1 className="text-3xl font-semibold text-[var(--zcanopy-card-brown)] mb-4">
-          Customer Portal
-        </h1>
-        <p className="text-base text-[var(--zcanopy-muted)]">
-          Sign in to access your dashboard, booked properties, and transactions.
-        </p>
-        <form onSubmit={handleLogin} className="mt-6 max-w-sm w-full space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-[var(--zcanopy-muted)]">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full rounded-xl border border-[var(--zcanopy-border)] bg-white px-4 py-3 shadow-sm outline-none transition focus:border-[var(--zcanopy-primary)] focus:ring-2 focus:ring-[var(--zcanopy-primary)]/30 dark:bg-[var(--zcanopy-surface)]"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--zcanopy-muted)]">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full rounded-xl border border-[var(--zcanopy-border)] bg-white px-4 py-3 shadow-sm outline-none transition focus:border-[var(--zcanopy-primary)] focus:ring-2 focus:ring-[var(--zcanopy-primary)]/30 dark:bg-[var(--zcanopy-surface)]"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-xl px-4 py-3 text-sm font-semibold tracking-wide text-white shadow-md transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            style={{ backgroundColor: 'var(--zcanopy-primary)' }}
-          >
-            {loading ? 'Signing in...' : 'Sign In'}
-          </button>
-          <div className="text-sm">
-            <a href="/customer/signup" className="text-[var(--zcanopy-primary)] hover:underline">
-              Register
-            </a>
-            <span className="mx-2">|</span>
-            <a onClick={handleGoogleLogin} className="text-[var(--zcanopy-primary)] hover:underline">
-              Sign in with Google
-            </a>
-          </div>
-        </form>
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[var(--zcanopy-background)] px-4 py-12">
+        <div className="w-full max-w-sm rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-6 shadow-sm md:p-8">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--zcanopy-muted)]">
+            ZCanopy account
+          </p>
+          <h1 className="mt-1 font-display text-2xl text-[var(--zcanopy-card-brown)]">Welcome Back!</h1>
+          <p className="mt-1 text-sm text-[var(--zcanopy-muted)]">
+            Sign in to view your dashboard, bookings and transactions.
+          </p>
+          <form onSubmit={handleLogin} className="mt-6 space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-[var(--zcanopy-muted)]">Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="mt-1 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm shadow-sm outline-none transition focus:border-[var(--zcanopy-primary)] focus:ring-2 focus:ring-amber-500/30 dark:bg-[var(--zcanopy-surface)]"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-[var(--zcanopy-muted)]">Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="mt-1 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm shadow-sm outline-none transition focus:border-[var(--zcanopy-primary)] focus:ring-2 focus:ring-amber-500/30 dark:bg-[var(--zcanopy-surface)]"
+              />
+            </div>
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-xl bg-[var(--zcanopy-primary)] px-4 py-3 text-sm font-semibold tracking-wide text-white shadow-md transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? 'Signing in...' : 'Sign In'}
+            </button>
+            <div className="text-sm">
+              <a href="/customer/signup" className="text-[var(--zcanopy-primary)] hover:underline">
+                Register
+              </a>
+              <span className="mx-2 text-[var(--zcanopy-muted)]">|</span>
+              <button type="button" onClick={handleGoogleLogin} className="text-[var(--zcanopy-primary)] hover:underline">
+                Sign in with Google
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[var(--zcanopy-surface)]">
-      {/* Mobile sidebar trigger (hidden on lg+) */}
-      <MobileSidebarTrigger
-        open={mobileMenuOpen}
-        setOpen={() => setMobileMenuOpen((o) => !o)}
+  const navCounts: Partial<Record<ActiveView, number>> = {
+    'broker-workspace': bookingCount,
+    transactions: transactionCount,
+    messages: notificationCount,
+  };
+
+  function scrollToTopOnMobile() {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  const changeView = (view: ActiveView) => {
+    setActiveView(view);
+    scrollToTopOnMobile();
+  };
+
+  let content: React.ReactNode;
+  if (activeView === 'transactions') {
+    content = <PreviousTransactions token={token} />;
+  } else if (activeView === 'broker-workspace' || activeView === 'bookings') {
+    content = <BookedProperties token={token} columns={2} />;
+  } else if (activeView === 'favorites') {
+    content = (
+      <EmptySection
+        icon={Heart}
+        title="Saved"
+        description="You have not saved any properties yet. Tap the heart on a listing to keep it here."
+        cta="Explore properties"
+        href="/properties"
       />
+    );
+  } else if (activeView === 'messages') {
+    content = (
+      <EmptySection
+        icon={MessageCircle}
+        title="Messages"
+        description="No new messages. Conversations with brokers will appear here."
+        cta="Browse properties"
+        href="/properties"
+      />
+    );
+  } else if (activeView === 'profile') {
+    content = <AccountSettingsPanel name={customerName} />;
+  } else if (activeView === 'help') {
+    content = <CustomerHelpSupport token={token} />;
+  } else {
+    content = <DashboardHome token={token} />;
+  }
 
-      {/* Desktop sidebar */}
-      <SidebarNav token={token} setActiveView={setActiveView} />
-
-      <div className="lg:flex lg:flex-wrap lg:-gap-6 flex-col lg:items-start items-stretch max-w-7xl mx-auto px-3 pb-6">
-        {/* Center workspace: hero + transactions */}
-        <div
-          className="lg:col-span-2 col-span-full space-y-6 lg:max-w-2xl mx-auto"
-        >
-          <HeroBanner />
-
-          <PreviousTransactions token={token} />
-        </div>
-
-        {/* Right column: Booked Properties */}
-        <div
-          className="lg:col-span-1 col-span-full lg:order-2 order-1 space-y-4"
-        >
-          <BookedProperties token={token} />
+  return (
+    <div className="min-h-screen bg-[var(--zcanopy-background)]">
+      {/* Mobile: compact, scrollable section pills under the global header */}
+      <div className="sticky top-16 z-30 border-b border-black/5 bg-[var(--zcanopy-background)]/95 backdrop-blur lg:hidden">
+        <div className="mx-auto max-w-7xl px-3 py-2 sm:px-6">
+          <AccountNav
+            activeView={activeView}
+            onChange={changeView}
+            variant="pills"
+            counts={navCounts}
+          />
         </div>
       </div>
 
-      {/* Mobile: stacked single column (shown when menu open) */}
-      {mobileMenuOpen && typeof window !== 'undefined' && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center"
-        >
-          <div
-            className="bg-white rounded-2xl w-full max-w-md mx-4 p-6 shadow-2xl transform transition-transform"
-            style={{ boxShadow: '0 10px 25px -5px rgb(0 0 0 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.05)' }}
-          >
-            <div className="flex justify-between items-center mb-4">
-              <div className="flex items-center gap-2">
-                <User className="h-5 w-5 text-[var(--zcanopy-primary)]" />
-                <div>
-                  <p className="font-semibold text-[var(--zcanopy-card-brown)]">Welcome Back!</p>
-                  <p className="text-sm text-[var(--zcanopy-muted)]">Customer Portal</p>
+      <div className="mx-auto max-w-7xl px-3 pb-24 pt-4 sm:px-6 md:pb-12 lg:px-8 lg:pt-8">
+        <div className="lg:flex lg:items-start lg:gap-8">
+          {/* Desktop sidebar */}
+          <aside className="hidden lg:sticky lg:top-20 lg:flex lg:w-60 lg:shrink-0 lg:self-start lg:flex-col">
+            <div className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-4 shadow-sm">
+              <div className="flex items-center gap-3 px-1 pb-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--zcanopy-primary)]">
+                  <User className="h-5 w-5 text-white" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[var(--zcanopy-card-brown)]">
+                    {customerName || 'Customer'}
+                  </p>
+                  <p className="truncate text-xs text-[var(--zcanopy-muted)]">ZCanopy account</p>
                 </div>
               </div>
-              <button
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-[var(--zcanopy-muted)] hover:text-[var(--zcanopy-primary)]"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
+              <div className="border-t border-black/5 pt-3">
+                <AccountNav
+                  activeView={activeView}
+                  onChange={changeView}
+                  variant="sidebar"
+                  counts={navCounts}
+                />
+              </div>
+              <div className="mt-3 border-t border-black/5 pt-3">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--zcanopy-card-brown)] transition-colors hover:bg-[var(--zcanopy-accent-gold)]/10"
                 >
-                  <path d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+                  <LogOut className="h-4 w-4" />
+                  Logout
+                </button>
+              </div>
             </div>
-            <nav className="space-y-3">
-              <Link
-                href="?view=dashboard"
-                className="flex items-center gap-2 px-3 py-2 rounded-md text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10 transition-colors"
-                style={{ fontWeight: activeView === 'dashboard' ? '500' : 'normal' }}
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4">
-                  <path fill="currentColor" d="M3 12l2-2m0 0l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0L19 8l-2 2" />
-                </svg>
-                Dashboard
-              </Link>
-              <Link
-                href="?view=bookings"
-                className="flex items-center gap-2 px-3 py-2 rounded-md text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10 transition-colors"
-                style={{ fontWeight: activeView === 'bookings' ? '500' : 'normal' }}
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4">
-                  <path fill="currentColor" d="M3 4h18a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zm2 12-6-6 6-6" />
-                </svg>
-                Booked Properties
-              </Link>
-              <Link
-                href="?view=transactions"
-                className="flex items-center gap-2 px-3 py-2 rounded-md text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10 transition-colors"
-                style={{ fontWeight: activeView === 'transactions' ? '500' : 'normal' }}
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4">
-                  <path fill="currentColor" d="M14 2H6a2 2 0 00-2 2v1a2 2 0 002 2h12a2 2 0 002-2V4a2 2 0 00-2-2zm4 8l3.5 3.5L19 14" />
-                </svg>
-                Transactions
-              </Link>
-              <Link
-                href="?view=favorites"
-                className="flex items-center gap-2 px-3 py-2 rounded-md text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10 transition-colors"
-                style={{ fontWeight: activeView === 'favorites' ? '500' : 'normal' }}
-              >
-                <Heart className="h-4 w-4" />
-                Saved
-              </Link>
-            </nav>
-            <div className="mt-4 pt-4 border-t border-[var(--zcanopy-border)]">
+          </aside>
+
+          {/* Main workspace */}
+          <main className="min-w-0 flex-1">
+            <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--zcanopy-muted)]">
+                  Account
+                </p>
+                <h1 className="mt-1 font-display text-2xl text-[var(--zcanopy-card-brown)] md:text-3xl">
+                  Welcome Back{customerName ? ', ' + customerName : ''}!
+                </h1>
+                <p className="mt-1 text-sm text-[var(--zcanopy-muted)]">
+                  Bookings, payments and saved homes in one place.
+                </p>
+              </div>
               <button
-                onClick={() => setMobileMenuOpen(false)}
-                className="w-full rounded-md px-3 py-2.5 text-sm font-medium text-[var(--zcanopy-card-brown)] hover:bg-[var(--zcanopy-accent-gold)]/10 transition-colors"
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[var(--zcanopy-surface)] px-3 py-1.5 text-xs font-medium text-[var(--zcanopy-card-brown)] shadow-sm transition-colors hover:border-[var(--zcanopy-accent-gold)] lg:hidden"
               >
-                Close
+                <LogOut className="h-3.5 w-3.5" />
+                Logout
               </button>
-            </div>
-          </div>
+            </header>
+
+            {content}
+          </main>
         </div>
-      )}
+      </div>
     </div>
   );
 }
