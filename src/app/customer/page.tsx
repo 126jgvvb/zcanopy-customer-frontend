@@ -86,6 +86,14 @@ function formatDate(value: unknown) {
   });
 }
 
+function toTitleCase(str: string) {
+  return str
+    .toLowerCase()
+    .split(' ')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 function statusTone(status: string) {
   if (['paid', 'completed', 'refunded', 'successful', 'success', 'released', 'approved'].includes(status)) {
     return 'bg-emerald-50 text-emerald-700 ring-emerald-600/20';
@@ -259,6 +267,9 @@ function HeroBanner() {
 // ---- Previous Transactions (desktop table + mobile cards) ----
 function PreviousTransactions({ token }: { token?: string }) {
   const [filter, setFilter] = useState<'all' | 'refunds'>('all');
+  const [showAll, setShowAll] = useState(false);
+  const DISPLAY_LIMIT = 8;
+
   const { data, isLoading } = useSWR(
     token ? ['customer-transactions', token] : null,
     async () => {
@@ -305,13 +316,16 @@ function PreviousTransactions({ token }: { token?: string }) {
     ? transactions.filter(isRefundTransaction)
     : transactions;
 
+  const displayTransactions = showAll ? filtered : filtered.slice(0, DISPLAY_LIMIT);
+  const hasMore = filtered.length > DISPLAY_LIMIT;
+
   return (
     <section className="space-y-4">
       <SectionHeading
         title="Previous Transactions"
         subtitle="Payments and refunds on your bookings."
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(['all', 'refunds'] as const).map((value) => (
               <button
                 key={value}
@@ -344,7 +358,7 @@ function PreviousTransactions({ token }: { token?: string }) {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((tx, i) => {
+            {displayTransactions.map((tx, i) => {
               const status = String(tx?.paymentStatus ?? tx?.status ?? 'pending').toLowerCase();
               const type = transactionType(tx);
               const ref = tx?.transactionCode ?? tx?.referenceNumber ?? '—';
@@ -352,7 +366,7 @@ function PreviousTransactions({ token }: { token?: string }) {
               const contact = tx?.customerEmail ?? tx?.clientPhone ?? tx?.customerPhone ?? '—';
 
               return (
-                <tr key={i} className="border-b border-black/5 last:border-0 hover:bg-[var(--zcanopy-accent-gold)]/5">
+                <tr key={tx?.id ?? i} className="border-b border-black/5 last:border-0 hover:bg-[var(--zcanopy-accent-gold)]/5">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--zcanopy-accent-gold)]/15">
@@ -361,9 +375,9 @@ function PreviousTransactions({ token }: { token?: string }) {
                       <span className="line-clamp-2 text-[var(--zcanopy-card-brown)]">{property}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <p className="line-clamp-1 text-xs text-[var(--zcanopy-card-brown)]">{contact}</p>
-                    <p className="text-xs text-[var(--zcanopy-muted)]">{ref}</p>
+                  <td className="px-4 py-3 max-w-[160px]">
+                    <p className="line-clamp-1 text-xs text-[var(--zcanopy-card-brown)] truncate" title={contact}>{contact}</p>
+                    <p className="text-xs text-[var(--zcanopy-muted)] font-mono">{ref}</p>
                   </td>
                   <td className="px-4 py-3">
                     <span className="text-xs font-medium capitalize text-[var(--zcanopy-card-brown)]">{type}</span>
@@ -379,7 +393,7 @@ function PreviousTransactions({ token }: { token?: string }) {
                 </tr>
               );
             })}
-            {filtered.length === 0 && (
+            {displayTransactions.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-10 text-center text-[var(--zcanopy-muted)]">
                   No transactions found.
@@ -388,11 +402,23 @@ function PreviousTransactions({ token }: { token?: string }) {
             )}
           </tbody>
         </table>
+        {hasMore && (
+          <div className="border-t border-black/5 px-4 py-3 bg-[var(--zcanopy-background)]/50">
+            <button
+              type="button"
+              onClick={() => setShowAll(true)}
+              className="w-full inline-flex items-center justify-center gap-2 text-sm font-medium text-[var(--zcanopy-primary)] hover:underline"
+            >
+              View all {filtered.length} transactions
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Mobile cards */}
       <div className="space-y-3 md:hidden">
-        {filtered.map((tx, i) => {
+        {displayTransactions.map((tx, i) => {
           const status = String(tx?.paymentStatus ?? tx?.status ?? 'pending').toLowerCase();
           const type = transactionType(tx);
           const ref = tx?.transactionCode ?? tx?.referenceNumber ?? '—';
@@ -400,7 +426,7 @@ function PreviousTransactions({ token }: { token?: string }) {
           const contact = tx?.customerEmail ?? tx?.clientPhone ?? tx?.customerPhone ?? '—';
 
           return (
-            <article key={i} className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-4 shadow-sm">
+            <article key={tx?.id ?? i} className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <p className="text-base font-semibold text-[var(--zcanopy-card-brown)]">{formatAmount(tx?.amount)}</p>
                 <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${statusTone(status)}`}>
@@ -408,7 +434,7 @@ function PreviousTransactions({ token }: { token?: string }) {
                 </span>
               </div>
               <p className="mt-1 text-sm font-medium capitalize text-[var(--zcanopy-muted)]">{type}</p>
-              <p className="mt-1 text-xs text-[var(--zcanopy-muted)]">
+              <p className="mt-1 text-xs text-[var(--zcanopy-muted)] truncate" title={`${ref} · ${contact}`}>
                 {ref} · {contact}
               </p>
               <div className="mt-3 flex items-center gap-2 border-t border-black/5 pt-3">
@@ -418,10 +444,22 @@ function PreviousTransactions({ token }: { token?: string }) {
             </article>
           );
         })}
-        {filtered.length === 0 && (
+        {displayTransactions.length === 0 && (
           <p className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-6 text-center text-sm text-[var(--zcanopy-muted)] shadow-sm">
             No transactions found.
           </p>
+        )}
+        {hasMore && (
+          <div className="rounded-2xl border border-black/10 bg-[var(--zcanopy-background)]/50 p-4 text-center">
+            <button
+              type="button"
+              onClick={() => setShowAll(true)}
+              className="inline-flex items-center gap-2 text-sm font-medium text-[var(--zcanopy-primary)] hover:underline"
+            >
+              View all {filtered.length} transactions
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
         )}
       </div>
     </section>
@@ -470,7 +508,7 @@ function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 
         {bookings.map((b, i) => {
           const status = String(b?.status ?? 'pending').toLowerCase();
           const title = b?.propertyTitle ?? b?.title ?? 'Untitled Property';
-          const location = b?.location ?? 'Location not set';
+          const location = toTitleCase(b?.location ?? 'Location not set');
           const amount = Number(b?.amount ?? 0);
           const price = Number(b?.price ?? 0);
           const listingKind = String(b?.listingKind ?? 'rent').toLowerCase();
@@ -479,6 +517,7 @@ function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 
           );
           const href = b?.propertyId ? `/properties/${b.propertyId}` : '/properties';
           const dateLabel = formatDate(b?.date);
+          const bookingCode = b?.bookingCode ?? b?.referenceNumber ?? b?.id;
 
           const fundsReleased = !!b?.fundsReleased;
           const fundsReversed = !!b?.fundsReversed || status === 'reversed';
@@ -513,7 +552,7 @@ function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 
 
           return (
             <article
-              key={i}
+              key={b?.id ?? i}
               className="group overflow-hidden rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] shadow-sm transition-shadow hover:shadow-md"
             >
               <Link href={href} className="block">
@@ -557,9 +596,14 @@ function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 
                     </div>
                     <span className="text-xs text-[var(--zcanopy-muted)]">{dateLabel}</span>
                   </div>
-                  <p className="text-[11px] text-[var(--zcanopy-muted)]">
+                  <p className="text-[11px] font-medium text-[var(--zcanopy-card-brown)]">
                     Inspection fee: {amount > 0 ? `UGX ${amount.toLocaleString()}` : '—'}
                   </p>
+                  {bookingCode && (
+                    <p className="text-[10px] text-[var(--zcanopy-muted)] font-mono">
+                      Booking: {bookingCode}
+                    </p>
+                  )}
                 </div>
               </div>
             </article>
@@ -662,7 +706,7 @@ function DashboardHome({ token }: { token: string }) {
         <div className="lg:col-span-1">
           <BookedProperties token={token} />
         </div>
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2 min-w-0">
           <PreviousTransactions token={token} />
         </div>
       </div>
@@ -682,8 +726,6 @@ export default function CustomerPage() {
   const [customerName, setCustomerName] = useState('');
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [notificationCount, setNotificationCount] = useState(0);
-  const [bookingCount, setBookingCount] = useState(0);
-  const [transactionCount, setTransactionCount] = useState(0);
   const [token, setToken] = useState<string | null>(null);
 
   const requestedView = searchParams.get('view');
@@ -771,28 +813,18 @@ export default function CustomerPage() {
 
   const summaryKey = token ? ['customer-summary', token] : null;
   const { data: summary } = useSWR(summaryKey, async () => {
-    const [notifRes, bookingRes, txnRes] = await Promise.all([
-      webApi.customer.getNotifications(token!, 1, 20),
-      webApi.customer.getBookings(token!, 1, 10),
-      webApi.customer.getTransactions(token!, 1, 10),
-    ]);
-    return {
-      notifications: notifRes.unreadCount || 0,
-      bookings: bookingRes.count ?? bookingRes.total ?? 0,
-      transactions: txnRes.total || 0,
-    };
+    const notifRes = await webApi.customer.getNotifications(token!, 1, 20);
+    return { notifications: notifRes.unreadCount || 0 };
   }, {
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
     dedupingInterval: 5000,
-    fallbackData: { notifications: 0, bookings: 0, transactions: 0 },
+    fallbackData: { notifications: 0 },
   });
 
   useEffect(() => {
     if (!summary) return;
     setNotificationCount(summary.notifications);
-    setBookingCount(summary.bookings);
-    setTransactionCount(summary.transactions);
   }, [summary]);
 
   if (!ready) {
@@ -854,9 +886,9 @@ export default function CustomerPage() {
     );
   }
 
+  // Only genuinely unread items get a badge. Transaction totals and all-time
+  // booking counts are informational, so they stay out of the navigation.
   const navCounts: Partial<Record<ActiveView, number>> = {
-    'broker-workspace': bookingCount,
-    transactions: transactionCount,
     messages: notificationCount,
   };
 
@@ -922,7 +954,7 @@ export default function CustomerPage() {
         <div className="lg:flex lg:items-start lg:gap-8">
           {/* Desktop sidebar */}
           <aside className="hidden lg:sticky lg:top-20 lg:flex lg:w-60 lg:shrink-0 lg:self-start lg:flex-col">
-            <div className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-4 shadow-sm">
+            <div className="rounded-2xl border border-black/10 bg-[var(--zcanopy-surface)] p-4 md:p-6 shadow-sm">
               <div className="flex items-center gap-3 px-1 pb-4">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--zcanopy-primary)]">
                   <User className="h-5 w-5 text-white" />
