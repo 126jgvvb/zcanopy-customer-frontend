@@ -201,6 +201,20 @@ function BookingCard({
     }
   }
 
+  function toggleCountdown() {
+    if (countdownOn) {
+      const confirmed = window.confirm(
+        'Stopping the escrow countdown confirms that you have received the property and are satisfied with it.\n\n' +
+          'Once stopped, the funds will not be automatically returned — they remain held in escrow until you approve and release them to the broker.\n\n' +
+          'Do you want to stop the countdown?',
+      );
+      if (!confirmed) return;
+      updateEscrow({ escrowEnabled: false });
+    } else {
+      updateEscrow({ escrowEnabled: true });
+    }
+  }
+
   async function releaseFunds() {
     if (!booking.bookingCode) return;
     if (!window.confirm('Release the held funds to the broker? This approves the booking and cannot be undone.')) return;
@@ -287,11 +301,11 @@ function BookingCard({
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateEscrow({ escrowEnabled: !countdownOn })}
+                  onClick={toggleCountdown}
                   disabled={busy}
                   className="rounded-xl border border-[var(--border-strong)] px-4 py-2.5 text-sm font-semibold text-[var(--zcanopy-card-brown)] transition-colors hover:border-[var(--zcanopy-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {countdownOn ? 'Turn countdown off' : 'Turn countdown on'}
+                  {countdownOn ? 'Stop countdown' : 'Start countdown'}
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--zcanopy-muted)' }}>

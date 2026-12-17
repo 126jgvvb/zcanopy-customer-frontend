@@ -165,7 +165,12 @@ function BookedPropertyEscrowControls({
   token,
   onChanged,
 }: {
-  booking: { bookingCode?: string; escrowDays?: number; escrowMinutes?: number };
+  booking: {
+    bookingCode?: string;
+    escrowDays?: number;
+    escrowMinutes?: number;
+    escrowEnabled?: boolean;
+  };
   token?: string;
   onChanged: () => void;
 }) {
@@ -183,33 +188,45 @@ function BookedPropertyEscrowControls({
 
   const maxTimeValue = ESCROW_UNITS.find((u) => u.value === timeUnit)?.max ?? 365;
 
-  async function update(reset = false) {
+  async function update(action: 'set' | 'reset' | 'stop') {
     if (!token || !booking.bookingCode) return;
+    if (action === 'stop') {
+      const confirmed = window.confirm(
+        'Stopping the escrow countdown confirms that you have received the property and are satisfied with it.\n\n' +
+          'Once stopped, the funds will not be automatically returned — they remain held in escrow until you approve and release them to the broker.\n\n' +
+          'Do you want to stop the countdown?',
+      );
+      if (!confirmed) return;
+    }
     setBusy(true);
     setNotice(null);
     try {
-      const payload = reset
-        ? { escrowEnabled: true, reset: true }
-        : (() => {
-            const raw = Number(timeValue);
-            const value = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_ESCROW_DAYS;
-            if (timeUnit === 'days') {
-              return {
-                escrowEnabled: true,
-                escrowDays: Math.max(1, Math.min(365, Math.round(value))),
-                escrowMinutes: 0,
-              };
-            }
-            const requestedMinutes = timeUnit === 'hours' ? Math.round(value * 60) : Math.round(value);
-            return {
-              escrowEnabled: true,
-              escrowDays: DEFAULT_ESCROW_DAYS,
-              escrowMinutes: Math.max(1, Math.min(365 * 24 * 60, requestedMinutes)),
-            };
-          })();
+      let payload: { escrowEnabled: boolean; reset?: boolean; escrowDays?: number; escrowMinutes?: number };
+      if (action === 'reset') {
+        payload = { escrowEnabled: true, reset: true };
+      } else if (action === 'stop') {
+        payload = { escrowEnabled: false };
+      } else {
+        const raw = Number(timeValue);
+        const value = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_ESCROW_DAYS;
+        if (timeUnit === 'days') {
+          payload = {
+            escrowEnabled: true,
+            escrowDays: Math.max(1, Math.min(365, Math.round(value))),
+            escrowMinutes: 0,
+          };
+        } else {
+          const requestedMinutes = timeUnit === 'hours' ? Math.round(value * 60) : Math.round(value);
+          payload = {
+            escrowEnabled: true,
+            escrowDays: DEFAULT_ESCROW_DAYS,
+            escrowMinutes: Math.max(1, Math.min(365 * 24 * 60, requestedMinutes)),
+          };
+        }
+      }
       const res = await webApi.customer.updateBookingEscrow(token, booking.bookingCode, payload);
       setNotice(res?.message || 'Escrow settings updated');
-      if (reset) {
+      if (action === 'reset') {
         setTimeValue(String(DEFAULT_ESCROW_DAYS * 24));
         setTimeUnit('hours');
       }
@@ -248,7 +265,7 @@ function BookedPropertyEscrowControls({
         </select>
         <button
           type="button"
-          onClick={() => update(false)}
+          onClick={() => update('set')}
           disabled={busy}
           className="rounded-lg border border-black/10 px-2.5 py-1 text-xs font-semibold text-[var(--zcanopy-card-brown)] transition-colors hover:border-[var(--zcanopy-primary)] hover:text-[var(--zcanopy-primary)] disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -256,12 +273,22 @@ function BookedPropertyEscrowControls({
         </button>
         <button
           type="button"
-          onClick={() => update(true)}
+          onClick={() => update('reset')}
           disabled={busy}
           className="rounded-lg border border-[var(--zcanopy-primary)] px-2.5 py-1 text-xs font-semibold text-[var(--zcanopy-primary)] transition-colors hover:bg-[var(--zcanopy-primary)]/10 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Reset to 72h
         </button>
+        {booking.escrowEnabled ? (
+          <button
+            type="button"
+            onClick={() => update('stop')}
+            disabled={busy}
+            className="rounded-lg border border-amber-500 px-2.5 py-1 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Stop countdown
+          </button>
+        ) : null}
       </div>
       {notice ? (
         <p className="mt-1 text-[11px] font-medium text-[var(--zcanopy-primary)]">{notice}</p>
@@ -815,6 +842,11 @@ function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 
                         {escrow.text}
                       </p>
                     </div>
+                  )}
+                  {escrowEditable && b?.escrowEnabled === false && (
+                    <p className="mt-2 text-[11px] font-medium text-[var(--zcanopy-muted)]">
+                      Countdown stopped — the funds stay held until you approve and release them.
+                    </p>
                   )}
                   {escrowEditable && (
                     <BookedPropertyEscrowControls
