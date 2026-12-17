@@ -192,20 +192,25 @@ function BookedPropertyEscrowControls({
     if (!token || !booking.bookingCode) return;
     if (action === 'stop') {
       const confirmed = window.confirm(
-        'Stopping the escrow countdown confirms that you have received the property and are satisfied with it.\n\n' +
-          'Once stopped, the funds will not be automatically returned — they remain held in escrow until you approve and release them to the broker.\n\n' +
-          'Do you want to stop the countdown?',
+        'Stopping the escrow countdown releases the held funds to the broker, who can then withdraw them.\n\n' +
+          'By continuing you confirm that you have received the property and are satisfied with it. ' +
+          'This action cannot be undone and the countdown cannot be reset afterwards.\n\n' +
+          'Do you want to stop the countdown and release the funds?',
       );
       if (!confirmed) return;
     }
     setBusy(true);
     setNotice(null);
     try {
+      if (action === 'stop') {
+        const res = await webApi.customer.releaseBookingFunds(token, booking.bookingCode);
+        setNotice(res?.message || 'Countdown stopped and funds released');
+        onChanged();
+        return;
+      }
       let payload: { escrowEnabled: boolean; reset?: boolean; escrowDays?: number; escrowMinutes?: number };
       if (action === 'reset') {
         payload = { escrowEnabled: true, reset: true };
-      } else if (action === 'stop') {
-        payload = { escrowEnabled: false };
       } else {
         const raw = Number(timeValue);
         const value = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_ESCROW_DAYS;
@@ -286,7 +291,7 @@ function BookedPropertyEscrowControls({
             disabled={busy}
             className="rounded-lg border border-amber-500 px-2.5 py-1 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Stop countdown
+            Stop countdown &amp; release funds
           </button>
         ) : null}
       </div>

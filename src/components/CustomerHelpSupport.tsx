@@ -20,7 +20,7 @@ export const HELP_ARTICLES: { id: string; title: string; body: string }[] = [
   {
     id: 'release',
     title: 'Releasing the money to the broker',
-    body: 'Open My Bookings, find the booking and press "Approve & release funds". Only do that once you have visited the property and are happy with it. If you are not going to the property, leave the countdown running so the money comes back to you instead.',
+    body: 'Open My Bookings, find the booking and press "Stop countdown & release funds". That stops the countdown and releases the money to the broker, and it cannot be undone. Only do that once you have received the property and are happy with it. If you are not going to the property, leave the countdown running so the money comes back to you instead.',
   },
   {
     id: 'booking',
