@@ -135,6 +135,141 @@ function useNow(intervalMs = 1000) {
   return now;
 }
 
+/** Default escrow timeframe (in days) when the customer resets or leaves it unset. */
+const DEFAULT_ESCROW_DAYS = 3; // 72 hours
+
+type EscrowUnit = 'minutes' | 'hours' | 'days';
+
+const ESCROW_UNITS: { value: EscrowUnit; label: string; max: number }[] = [
+  { value: 'minutes', label: 'Minutes', max: 365 * 24 * 60 },
+  { value: 'hours', label: 'Hours', max: 365 * 24 },
+  { value: 'days', label: 'Days', max: 365 },
+];
+
+function escrowInputFromBooking(booking: {
+  escrowDays?: number;
+  escrowMinutes?: number;
+}): { value: string; unit: EscrowUnit } {
+  const minutes = Number(booking.escrowMinutes) || 0;
+  if (minutes > 0) {
+    if (minutes % 1440 === 0) return { value: String(minutes / 1440), unit: 'days' };
+    if (minutes % 60 === 0) return { value: String(minutes / 60), unit: 'hours' };
+    return { value: String(minutes), unit: 'minutes' };
+  }
+  return { value: String(booking.escrowDays || DEFAULT_ESCROW_DAYS), unit: 'days' };
+}
+
+/** Inline update/reset controls for a booking's escrow countdown. */
+function BookedPropertyEscrowControls({
+  booking,
+  token,
+  onChanged,
+}: {
+  booking: { bookingCode?: string; escrowDays?: number; escrowMinutes?: number };
+  token?: string;
+  onChanged: () => void;
+}) {
+  const initial = escrowInputFromBooking(booking);
+  const [timeValue, setTimeValue] = useState(initial.value);
+  const [timeUnit, setTimeUnit] = useState<EscrowUnit>(initial.unit);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next = escrowInputFromBooking(booking);
+    setTimeValue(next.value);
+    setTimeUnit(next.unit);
+  }, [booking.escrowDays, booking.escrowMinutes]);
+
+  const maxTimeValue = ESCROW_UNITS.find((u) => u.value === timeUnit)?.max ?? 365;
+
+  async function update(reset = false) {
+    if (!token || !booking.bookingCode) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const payload = reset
+        ? { escrowEnabled: true, reset: true }
+        : (() => {
+            const raw = Number(timeValue);
+            const value = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_ESCROW_DAYS;
+            if (timeUnit === 'days') {
+              return {
+                escrowEnabled: true,
+                escrowDays: Math.max(1, Math.min(365, Math.round(value))),
+                escrowMinutes: 0,
+              };
+            }
+            const requestedMinutes = timeUnit === 'hours' ? Math.round(value * 60) : Math.round(value);
+            return {
+              escrowEnabled: true,
+              escrowDays: DEFAULT_ESCROW_DAYS,
+              escrowMinutes: Math.max(1, Math.min(365 * 24 * 60, requestedMinutes)),
+            };
+          })();
+      const res = await webApi.customer.updateBookingEscrow(token, booking.bookingCode, payload);
+      setNotice(res?.message || 'Escrow settings updated');
+      if (reset) {
+        setTimeValue(String(DEFAULT_ESCROW_DAYS * 24));
+        setTimeUnit('hours');
+      }
+      onChanged();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Failed to update escrow settings');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <input
+          type="number"
+          min={1}
+          max={maxTimeValue}
+          step="any"
+          aria-label="Escrow timeframe"
+          value={timeValue}
+          onChange={(e) => setTimeValue(e.target.value)}
+          disabled={busy}
+          className="w-16 rounded-lg border border-black/10 bg-white px-2 py-1 text-xs text-[var(--zcanopy-card-brown)]"
+        />
+        <select
+          aria-label="Escrow timeframe unit"
+          value={timeUnit}
+          onChange={(e) => setTimeUnit(e.target.value as EscrowUnit)}
+          disabled={busy}
+          className="rounded-lg border border-black/10 bg-white px-1.5 py-1 text-xs text-[var(--zcanopy-card-brown)]"
+        >
+          {ESCROW_UNITS.map((unit) => (
+            <option key={unit.value} value={unit.value}>{unit.label}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => update(false)}
+          disabled={busy}
+          className="rounded-lg border border-black/10 px-2.5 py-1 text-xs font-semibold text-[var(--zcanopy-card-brown)] transition-colors hover:border-[var(--zcanopy-primary)] hover:text-[var(--zcanopy-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Update
+        </button>
+        <button
+          type="button"
+          onClick={() => update(true)}
+          disabled={busy}
+          className="rounded-lg border border-[var(--zcanopy-primary)] px-2.5 py-1 text-xs font-semibold text-[var(--zcanopy-primary)] transition-colors hover:bg-[var(--zcanopy-primary)]/10 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Reset to 72h
+        </button>
+      </div>
+      {notice ? (
+        <p className="mt-1 text-[11px] font-medium text-[var(--zcanopy-primary)]">{notice}</p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Compact escrow state/countdown for a booked-property card. */
 function escrowCountdownLabel(
   booking: {
@@ -528,7 +663,7 @@ function PreviousTransactions({ token }: { token?: string }) {
 
 // ---- Booked Properties ----
 function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 | 2 }) {
-  const { data, isLoading } = useSWR(
+  const { data, isLoading, mutate } = useSWR(
     token ? ['customer-booked-properties', token] : null,
     async () => {
       const res = await webApi.customer.getBookings(token!, 1, 50);
@@ -583,6 +718,11 @@ function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 
           const fundsReleased = !!b?.fundsReleased;
           const fundsReversed = !!b?.fundsReversed || status === 'reversed';
           const escrow = escrowCountdownLabel(b, now);
+          const escrowEditable =
+            !!b?.bookingCode &&
+            !fundsReleased &&
+            !fundsReversed &&
+            !!(b?.escrowEndsAt || (b?.escrowAmount || 0) > 0);
 
           const statusLabel = fundsReversed
             ? 'Refunded'
@@ -675,6 +815,15 @@ function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 
                         {escrow.text}
                       </p>
                     </div>
+                  )}
+                  {escrowEditable && (
+                    <BookedPropertyEscrowControls
+                      booking={b}
+                      token={token}
+                      onChanged={() => {
+                        mutate();
+                      }}
+                    />
                   )}
                 </div>
               </div>

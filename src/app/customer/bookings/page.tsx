@@ -24,6 +24,7 @@ interface Booking {
   transactionCode?: string;
   escrowEnabled?: boolean;
   escrowDays?: number;
+  escrowMinutes?: number;
   escrowEndsAt?: string;
   escrowAmount?: number;
   fundsReleased?: boolean;
@@ -34,6 +35,25 @@ const PAST_STATUSES = ['released', 'declined', 'reversed'];
 
 /** Default escrow timeframe (in days) suggested on the customer's booking. */
 const DEFAULT_ESCROW_DAYS = 3; // 72 hours
+
+type EscrowUnit = 'minutes' | 'hours' | 'days';
+
+const ESCROW_UNITS: { value: EscrowUnit; label: string; max: number }[] = [
+  { value: 'minutes', label: 'Minutes', max: 365 * 24 * 60 },
+  { value: 'hours', label: 'Hours', max: 365 * 24 },
+  { value: 'days', label: 'Days', max: 365 },
+];
+
+/** Pick the most readable unit for an existing booking's escrow window. */
+function escrowInputFromBooking(booking: Booking): { value: string; unit: EscrowUnit } {
+  const minutes = Number(booking.escrowMinutes) || 0;
+  if (minutes > 0) {
+    if (minutes % 1440 === 0) return { value: String(minutes / 1440), unit: 'days' };
+    if (minutes % 60 === 0) return { value: String(minutes / 60), unit: 'hours' };
+    return { value: String(minutes), unit: 'minutes' };
+  }
+  return { value: String(booking.escrowDays || DEFAULT_ESCROW_DAYS), unit: 'days' };
+}
 
 function normalizeStatus(status?: string) {
   return (status || 'pending').toLowerCase();
@@ -129,24 +149,50 @@ function BookingCard({
   const escrowActive = hasEscrow && !fundsReleased && !fundsReversed;
   const countdownOn = !!booking.escrowEnabled && !!booking.escrowEndsAt;
 
-  const [daysValue, setDaysValue] = useState(String(booking.escrowDays || DEFAULT_ESCROW_DAYS));
+  const initialEscrowInput = escrowInputFromBooking(booking);
+  const [timeValue, setTimeValue] = useState(initialEscrowInput.value);
+  const [timeUnit, setTimeUnit] = useState<EscrowUnit>(initialEscrowInput.unit);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    setDaysValue(String(booking.escrowDays || DEFAULT_ESCROW_DAYS));
-  }, [booking.escrowDays]);
+    const next = escrowInputFromBooking(booking);
+    setTimeValue(next.value);
+    setTimeUnit(next.unit);
+  }, [booking.escrowDays, booking.escrowMinutes]);
 
-  async function updateEscrow(next: { escrowEnabled: boolean; escrowDays?: number }) {
+  const maxTimeValue = ESCROW_UNITS.find((u) => u.value === timeUnit)?.max ?? 365;
+
+  function timeframeFromInput() {
+    const raw = Number(timeValue);
+    const value = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_ESCROW_DAYS;
+    if (timeUnit === 'days') {
+      return {
+        escrowDays: Math.max(1, Math.min(365, Math.round(value))),
+        escrowMinutes: 0,
+      };
+    }
+    const requestedMinutes = timeUnit === 'hours' ? Math.round(value * 60) : Math.round(value);
+    return {
+      escrowDays: DEFAULT_ESCROW_DAYS,
+      escrowMinutes: Math.max(1, Math.min(365 * 24 * 60, requestedMinutes)),
+    };
+  }
+
+  async function updateEscrow(next: { escrowEnabled: boolean; reset?: boolean }) {
     if (!booking.bookingCode) return;
     setBusy(true);
     setNotice(null);
     try {
-      const res = await webApi.customer.updateBookingEscrow(token, booking.bookingCode, {
-        escrowEnabled: next.escrowEnabled,
-        escrowDays: next.escrowDays ?? Math.max(1, Math.min(365, Number(daysValue) || DEFAULT_ESCROW_DAYS)),
-      });
+      const payload = next.reset
+        ? { escrowEnabled: true, reset: true }
+        : { escrowEnabled: next.escrowEnabled, ...timeframeFromInput() };
+      const res = await webApi.customer.updateBookingEscrow(token, booking.bookingCode, payload);
       setNotice(res?.message || 'Escrow settings updated');
+      if (next.reset) {
+        setTimeValue(String(DEFAULT_ESCROW_DAYS * 24));
+        setTimeUnit('hours');
+      }
       onChanged();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Failed to update escrow settings');
@@ -249,26 +295,46 @@ function BookingCard({
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--zcanopy-muted)' }}>
-                <label htmlFor={`escrow-days-${booking.id}`} className="font-medium">
-                  Timeframe (days):
+                <label htmlFor={`escrow-time-${booking.id}`} className="font-medium">
+                  Timeframe:
                 </label>
                 <input
-                  id={`escrow-days-${booking.id}`}
+                  id={`escrow-time-${booking.id}`}
                   type="number"
                   min={1}
-                  max={365}
-                  value={daysValue}
-                  onChange={(e) => setDaysValue(e.target.value)}
+                  max={maxTimeValue}
+                  step="any"
+                  value={timeValue}
+                  onChange={(e) => setTimeValue(e.target.value)}
                   disabled={busy}
                   className="w-20 rounded-lg border border-[var(--zcanopy-border)] bg-white px-2 py-1 text-xs text-[var(--zcanopy-card-brown)] dark:bg-[var(--zcanopy-surface)]"
                 />
+                <select
+                  aria-label="Timeframe unit"
+                  value={timeUnit}
+                  onChange={(e) => setTimeUnit(e.target.value as EscrowUnit)}
+                  disabled={busy}
+                  className="rounded-lg border border-[var(--zcanopy-border)] bg-white px-2 py-1 text-xs text-[var(--zcanopy-card-brown)] dark:bg-[var(--zcanopy-surface)]"
+                >
+                  {ESCROW_UNITS.map((unit) => (
+                    <option key={unit.value} value={unit.value}>{unit.label}</option>
+                  ))}
+                </select>
                 <button
                   type="button"
-                  onClick={() => updateEscrow({ escrowEnabled: true, escrowDays: Math.max(1, Math.min(365, Number(daysValue) || DEFAULT_ESCROW_DAYS)) })}
+                  onClick={() => updateEscrow({ escrowEnabled: true })}
                   disabled={busy}
                   className="rounded-lg border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold text-[var(--zcanopy-card-brown)] transition-colors hover:border-[var(--zcanopy-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Update timeframe
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateEscrow({ escrowEnabled: true, reset: true })}
+                  disabled={busy}
+                  className="rounded-lg border border-[var(--zcanopy-primary)] px-3 py-1 text-xs font-semibold text-[var(--zcanopy-primary)] transition-colors hover:bg-[var(--zcanopy-primary)]/10 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Reset to 72h
                 </button>
               </div>
             </div>
