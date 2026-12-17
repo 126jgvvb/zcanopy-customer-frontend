@@ -667,9 +667,14 @@ function BookedProperties({ token, columns = 1 }: { token?: string; columns?: 1 
                     </p>
                   )}
                   {escrow && (
-                    <p className={`inline-flex items-center rounded-full border border-[var(--zcanopy-accent-gold)]/40 bg-[var(--zcanopy-accent-gold)]/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums ${escrow.className}`}>
-                      {escrow.text}
-                    </p>
+                    <div className="mt-2 rounded-xl bg-emerald-600 px-3 py-2 text-white shadow-sm">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-emerald-50">
+                        Escrow countdown
+                      </p>
+                      <p className="mt-0.5 font-mono text-base font-bold tabular-nums sm:text-lg">
+                        {escrow.text}
+                      </p>
+                    </div>
                   )}
                 </div>
               </div>

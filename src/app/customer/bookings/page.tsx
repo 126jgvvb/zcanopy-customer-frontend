@@ -83,16 +83,16 @@ function EscrowCountdown({ endsAt, now }: { endsAt: string; now: number | null }
   const pad = (n: number) => String(n).padStart(2, '0');
 
   return (
-    <div className="mt-3 rounded-xl border border-dashed border-[var(--zcanopy-accent-gold)]/50 bg-[var(--zcanopy-accent-gold)]/10 px-3 py-2">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--zcanopy-primary-alt)] dark:text-[var(--zcanopy-accent-gold)]">
+    <div className="mt-3 rounded-xl bg-emerald-600 px-4 py-3 text-white shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-wide text-emerald-50">
         Escrow countdown — funds return to you at zero
       </p>
       {expired ? (
-        <p className="mt-1 text-sm font-semibold text-[var(--zcanopy-card-brown)] dark:text-[var(--zcanopy-accent-gold)]">
+        <p className="mt-1 text-base font-semibold text-white">
           Expired — the held funds are being sent back to your phone number.
         </p>
       ) : (
-        <p className="mt-1 font-mono text-lg font-bold tabular-nums text-[var(--zcanopy-card-brown)] dark:text-[var(--zcanopy-accent-gold)]">
+        <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-white">
           {days}d {pad(hours)}h {pad(minutes)}m {pad(seconds)}s
         </p>
       )}
