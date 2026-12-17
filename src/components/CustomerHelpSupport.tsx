@@ -15,7 +15,7 @@ export const HELP_ARTICLES: { id: string; title: string; body: string }[] = [
   {
     id: 'countdown',
     title: 'What the countdown on a booking is',
-    body: 'When you pay for a booking, your money is held by ZCanopy in escrow instead of going straight to the broker. The countdown shows how long that hold lasts — one day by default, and you can change it under My Bookings. If the countdown runs out before you approve the broker, the held money is returned to you automatically.',
+    body: 'When you pay for a booking, your money is held by ZCanopy in escrow instead of going straight to the broker. The countdown shows how long that hold lasts — 72 hours by default, and you can change it under My Bookings. If the countdown runs out before you approve the broker, the held money is returned to you automatically.',
   },
   {
     id: 'release',

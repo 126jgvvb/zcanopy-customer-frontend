@@ -33,7 +33,7 @@ interface Booking {
 const PAST_STATUSES = ['released', 'declined', 'reversed'];
 
 /** Default escrow timeframe (in days) suggested on the customer's booking. */
-const DEFAULT_ESCROW_DAYS = 1;
+const DEFAULT_ESCROW_DAYS = 3; // 72 hours
 
 function normalizeStatus(status?: string) {
   return (status || 'pending').toLowerCase();
