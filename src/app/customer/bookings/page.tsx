@@ -287,8 +287,9 @@ function BookingCard({
                   type="button"
                   onClick={releaseFunds}
                   disabled={busy}
-                  className="rounded-xl bg-[var(--zcanopy-primary)] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-base font-bold text-white shadow-lg transition-colors hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
+                  <ShieldCheck className="h-5 w-5 shrink-0" />
                   {countdownOn ? 'Stop countdown & release funds' : 'Approve & release funds'}
                 </button>
               </div>

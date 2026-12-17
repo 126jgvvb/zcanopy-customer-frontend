@@ -17,6 +17,7 @@ import {
   MapPin,
   MessageCircle,
   Receipt,
+  ShieldCheck,
   User,
 } from 'lucide-react';
 import {
@@ -284,17 +285,18 @@ function BookedPropertyEscrowControls({
         >
           Reset to 72h
         </button>
-        {booking.escrowEnabled ? (
-          <button
-            type="button"
-            onClick={() => update('stop')}
-            disabled={busy}
-            className="rounded-lg border border-amber-500 px-2.5 py-1 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Stop countdown &amp; release funds
-          </button>
-        ) : null}
       </div>
+      {booking.escrowEnabled ? (
+        <button
+          type="button"
+          onClick={() => update('stop')}
+          disabled={busy}
+          className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-emerald-700 active:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          Stop countdown &amp; release funds
+        </button>
+      ) : null}
       {notice ? (
         <p className="mt-1 text-[11px] font-medium text-[var(--zcanopy-primary)]">{notice}</p>
       ) : null}
